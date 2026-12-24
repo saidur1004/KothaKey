@@ -1,0 +1,55 @@
+name: PR Check (Lightweight Guard)
+
+# Runs ONLY on pull requests into main or manual dispatch (not on regular dev pushes).
+on:
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fast-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Secret & Forbidden File Guard
+        run: |
+          if git ls-files | grep -E "local\.properties|\.jks$|\.keystore$|keystore\.properties|google-services\.json|\.env"; then
+            echo "ERROR: Forbidden secret or local configuration file is tracked in Git!"
+            exit 1
+          fi
+          echo "PASS: No secrets or local config files tracked."
+
+      - name: Source Manifest Zero-Internet Guard
+        run: |
+          if grep -rnE "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|READ_CONTACTS)" app/src ime-service/src core-data/src core-design/src; then
+            echo "ERROR: Unauthorized permission declared in source manifests!"
+            exit 1
+          fi
+          echo "PASS: Zero unauthorized permissions in source manifests."
+
+      - name: KMP Purity Guard (Shared Engines must stay free of java.* / android.*)
+        run: |
+          if grep -rnE "^import (java\.|android\.)" engine-phonetic/src/main engine-suggestions/src/main; then
+            echo "ERROR: JVM/Android-exclusive import found in KMP-clean shared engine!"
+            exit 1
+          fi
+          echo "PASS: Shared engines are commonMain-clean."
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Fast Shared-Core Unit Tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :engine-phonetic:test :engine-suggestions:test --no-daemon

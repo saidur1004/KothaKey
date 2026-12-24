@@ -1,8 +1,13 @@
 package io.github.saidur1004.kothakey.ime
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.inputmethodservice.InputMethodService
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.saidur1004.kothakey.core.data.DirectBootStorageHelper
@@ -33,18 +38,53 @@ class KothaKeyInputMethodService : InputMethodService() {
 
     private var keyboardView: KothaKeyCanvasView? = null
     private var currentPolicy: EditorPolicy = EditorSecurityGuard.evaluate(null)
+    private var isCollectingPreferences: Boolean = false
+    private var userUnlockReceiver: BroadcastReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
         preferencesRepository = KeyboardPreferencesRepository(applicationContext)
 
         if (DirectBootStorageHelper.isUserUnlocked(applicationContext)) {
-            serviceScope.launch {
-                preferencesRepository.configFlow.collect { config ->
-                    applyConfig(config)
+            startCollectingPreferences()
+        } else {
+            registerUserUnlockReceiver()
+        }
+    }
+
+    private fun startCollectingPreferences() {
+        if (isCollectingPreferences) return
+        isCollectingPreferences = true
+        serviceScope.launch {
+            preferencesRepository.configFlow.collect { config ->
+                applyConfig(config)
+            }
+        }
+    }
+
+    private fun registerUserUnlockReceiver() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_USER_UNLOCKED) {
+                    unregisterUserUnlockReceiver()
+                    startCollectingPreferences()
                 }
             }
         }
+        userUnlockReceiver = receiver
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(Intent.ACTION_USER_UNLOCKED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
+    private fun unregisterUserUnlockReceiver() {
+        userUnlockReceiver?.let { receiver ->
+            runCatching { unregisterReceiver(receiver) }
+        }
+        userUnlockReceiver = null
     }
 
     override fun onCreateInputView(): View {
@@ -98,6 +138,7 @@ class KothaKeyInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        unregisterUserUnlockReceiver()
         serviceScope.cancel()
         keyboardView = null
         super.onDestroy()

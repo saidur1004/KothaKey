@@ -1,52 +1,77 @@
-# KothaKey — System Architecture
+# KothaKey — System Architecture & KMP Cross-Platform Strategy
 
-## 6-Module Clean Architecture
+## 1. 6-Module Clean Architecture (Android-First, KMP-Ready)
 
 ```text
 KothaKey
-├── :app                 (Android App)     → Compose + M3 Settings, Setup Wizard, Theme Preview, Sandbox
-├── :ime-service         (Android Library) → InputMethodService, EditorSecurityGuard, SafeInputConnection, Canvas View
-├── :engine-phonetic     (Pure Kotlin/JVM) → Clean-room Avro-style phonetic parser, raw buffer, Unicode normalizer
-├── :engine-suggestions  (Pure Kotlin/JVM) → Offline dictionary trie + frequency ranker (depends on :engine-phonetic)
-├── :core-data           (Android Library) → DataStore (@Volatile snapshot), Room DB, DirectBootStorageHelper
-└── :core-design         (Android Library) → Theme palettes, key shapes, shared color tokens (zero Compose dep)
+├── :engine-phonetic     (Pure Kotlin, commonMain-clean) → Clean-room Avro-compatible parser, Pure-Kotlin NFC/ZWJ normalizer, Golden Test Vectors
+├── :engine-suggestions  (Pure Kotlin, commonMain-clean) → Offline dictionary trie, Bangladeshi fuzzy aliases, ambiguity ranker
+├── :core-design         (Android Library → future KMP)  → Theme palettes (ARGB Long), key shape specs, layout visual tokens
+├── :core-data           (Android Library)               → DataStore (@Volatile snapshot), DirectBootStorageHelper, Room local DB
+├── :ime-service         (Android Library)               → InputMethodService, EditorSecurityGuard, SafeInputConnection, Custom Canvas View
+└── :app                 (Android Application)           → Jetpack Compose + Material 3 Settings, Setup Wizard, Live Typing Sandbox
 ```
 
-### Dependency Rules
-- `:engine-phonetic` and `:engine-suggestions` must **never** depend on Android framework APIs. This enables millisecond-fast JVM unit testing of hundreds of Bangla conjunct edge cases.
-- `:core-design` uses raw ARGB `Long` colors so both the `Canvas` IME and Jetpack Compose app share the exact same single source of truth without pulling Compose into `:ime-service`.
-- `:ime-service` never depends on `:app` or Jetpack Compose.
+### Strict Dependency & KMP Purity Rules
+1. **Shared Core (`commonMain`-clean):** `:engine-phonetic` and `:engine-suggestions` must **never** import `android.*` or JVM-exclusive APIs (`java.text.Normalizer`, `java.io.File`, `java.util.Locale`, `String.format`). Enforced automatically by `.github/workflows/pr-check.yml`.
+2. **Design Token Decoupling:** `:core-design` stores colors as raw ARGB `Long` primitives so both Custom `Canvas` (Android), Compose (`:app`), and future Desktop UI layers can share identical theme tokens.
+3. **Zero Compose Inside IME:** `:ime-service` never depends on `:app` or Jetpack Compose.
 
-## Why Hybrid Rendering (Canvas IME + Compose App)?
+---
 
-- **IME (`InputMethodService`)**: Custom hardware-accelerated Android `View`/`Canvas`.
-  - Cold start stays fast even on 3–4 GB RAM devices.
-  - Zero Compose recomposition/GC overhead during rapid two-thumb typing.
-  - Clean, predictable `WindowInsetsCompat` padding for Android 16 edge-to-edge gesture bars.
+## 2. Cross-Platform KMP + OS-Specific IME Host Blueprint
+
+**Target Sequence:** `Android (v1.0–v1.5)` → `Windows PC (v2.0)` → `macOS (v2.5)`
+
+KMP shares the **phonetic engine, suggestion engine, user dictionary JSON format, theme specs, and Golden Test Vectors**, while each OS uses its native low-level IME host:
+
+| Platform | Shared KMP Artifact | Native OS IME Host | Candidate / Settings UI |
+| :--- | :--- | :--- | :--- |
+| **Android (Current)** | JVM/Android Kotlin modules | `InputMethodService` + Custom `View`/`Canvas` | Jetpack Compose + Material 3 (`:app`) |
+| **Windows PC (Planned)** | Kotlin/Native `mingwX64` C-ABI DLL (zero JVM overhead) | Native C++ / COM **Text Services Framework (TSF)** (`ITfTextInputProcessorEx`) | Lightweight Win32/Direct2D caret-near candidate popup + tray/settings app |
+| **macOS (Planned)** | Kotlin/Native Apple `XCFramework` (`macosArm64` + `macosX64`) | Swift/Obj-C **InputMethodKit** (`IMKInputController`) | AppKit/SwiftUI caret-near candidate window + signed `.app` bundle (built via Mac or GitHub Actions `macos-latest`) |
+
+### Cross-Platform Consistency Guarantees
+- **Versioned Phonetic Rule Spec:** All platforms consume the exact same clean-room phonetic grammar definition.
+- **Shared Golden Test Vectors:** Identical input-to-output test tables run across JVM, `mingwX64`, and Apple targets so a keystroke sequence produces byte-for-byte identical Bangla Unicode everywhere.
+- **Offline Local JSON Sync:** Users will be able to export/import personal dictionary & Quick Snippets as local JSON files across Android, Windows, and macOS with zero cloud servers.
+
+---
+
+## 3. Why Hybrid Rendering on Android (Canvas IME + Compose App)?
+
+- **IME (`InputMethodService`)**: Hardware-accelerated custom Android `View`/`Canvas`.
+  - Low idle RAM footprint (`~25–45 MB`), fast cold start, zero Compose recomposition/GC pauses during rapid two-thumb typing.
+  - Predictable `WindowInsetsCompat` padding for Android 16 mandatory edge-to-edge gesture bars.
 - **Companion App (`:app`)**: Jetpack Compose + Material 3.
-  - Fast iteration for Settings, Theme Studio, Onboarding, and interactive Phonetic Cheat-Sheet.
+  - Rapid UI iteration for Onboarding, Live Typing Sandbox, Theme Studio, and Phonetic Cheat-Sheet.
 
-## Zero-Latency Config Sync (`DataStore` → `@Volatile` Snapshot)
+---
 
-`DataStore` reads are asynchronous (`Flow`). Keystroke handling on the main thread must be **synchronous and non-blocking**.
+## 4. Zero-Latency Config Sync (`DataStore` → `@Volatile` Snapshot)
+
+`DataStore` reads are asynchronous (`Flow`), whereas keystroke rendering and haptics must be **synchronous and non-blocking**:
 1. `KothaKeyInputMethodService.onCreate()` checks `DirectBootStorageHelper.isUserUnlocked(context)`.
-2. When unlocked, it collects `KeyboardPreferencesRepository.configFlow` in `serviceScope`.
-3. Every emission updates `@Volatile var currentSnapshot: KeyboardConfig` and triggers `keyboardView?.applyPalette(...)`.
-4. Keypress paths read `currentSnapshot` directly from memory — zero disk I/O per tap.
+2. If unlocked, it observes `KeyboardPreferencesRepository.configFlow` on `serviceScope`. If booted locked (Direct Boot), it waits for `Intent.ACTION_USER_UNLOCKED` before attaching DataStore.
+3. Every emission updates `@Volatile var currentSnapshot: KeyboardConfig` and notifies `KothaKeyCanvasView`.
+4. Every touch event reads `currentSnapshot` directly from memory — zero disk I/O per keystroke.
 
-## Input State Machine & Safety
+---
+
+## 5. Input & Composition State Machine
 
 ```text
-IDLE ──(phonetic key)──▶ COMPOSING ──(space / enter / punctuation / tap outside)──▶ IDLE (commit)
+IDLE ──(phonetic key)──▶ COMPOSING ──(space / enter / punctuation / cursor jump)──▶ IDLE (commit)
   │                          │
-  │                          ├──(backspace)──▶ pop raw Roman char → re-transliterate (or IDLE if empty)
-  │                          └──(toggle EN chip)──▶ commit raw Roman text → IDLE
+  │                          ├──(backspace)──▶ unwind last Roman char → re-transliterate (or IDLE if empty)
+  │                          └──(Instant Word Toggle chip)──▶ flip Bangla ↔ raw Roman English → IDLE
   └──(sensitive EditorInfo)──▶ INCOGNITO_ASCII (no composing, no learning, no clipboard capture)
 ```
 
-### Critical Safeguards
-1. **Direct Boot Safety:** `android:directBootAware="true"` is declared so lock-screen fields never crash; credential-encrypted DataStore/Room are gated behind `UserManager.isUserUnlocked`.
-2. **`SafeInputConnection`:** Every `InputConnection` call is null-safe, wrapped defensively, and reconciled against `onUpdateSelection(...)`.
-3. **Multi-Touch `pointerId`:** `KothaKeyCanvasView` tracks every touch strictly by `event.getPointerId(index)` — never by shifting array index.
-4. **Android 16 Edge-to-Edge:** `ViewCompat.setOnApplyWindowInsetsListener` applies `WindowInsetsCompat.Type.navigationBars()` padding to keep bottom-row keys above gesture/3-button navigation bars across OEM skins.
-5. **Unicode Normalization:** All phonetic output passes through `BanglaUnicodeNormalizer.normalize()` (NFC + canonical `য়`/`ড়`/`ঢ়` while preserving explicit `ZWJ`/`ZWNJ`).
+### Built-In IME Bug Guards
+1. **Direct Boot Safety:** `directBootAware="true"` + `UserManager.isUserUnlocked` gating + `ACTION_USER_UNLOCKED` transition.
+2. **Compose `TextField` Composing/Backspace Guard:** `SafeInputConnection` avoids aggressive speculative batch edits, syncs against `onUpdateSelection`, and handles selected-text deletion cleanly via `KEYCODE_DEL` when a non-empty selection exists.
+3. **Multi-Touch `pointerId` & FlorisBoard #3361 Guard:** All touches are keyed strictly by `event.getPointerId(index)`. Popup key preview locks the selected key with release hysteresis so lifting a finger never accidentally switches to a neighboring key.
+4. **Hold-to-Repeat Timer Safety:** Backspace repeat callbacks cancel deterministically on `ACTION_UP`, `ACTION_POINTER_UP`, `ACTION_CANCEL`, `onFinishInputView`, and `onDetachedFromWindow`.
+5. **Spacebar Swipe Cursor Guard:** Once horizontal drag exceeds touch slop, pending space commit is cancelled and cursor steps smoothly left/right.
+6. **Android 16 Mandatory Edge-to-Edge:** `ViewCompat.setOnApplyWindowInsetsListener` dynamically applies `WindowInsetsCompat.Type.navigationBars()` bottom padding.

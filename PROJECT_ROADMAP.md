@@ -1,65 +1,90 @@
-# KothaKey — Project Roadmap
+# KothaKey — Project Roadmap (Android → Windows → macOS)
 
-## Locked Product Decisions
+## Locked Product & Architecture Decisions
 
 | Decision | Locked Value |
 | :--- | :--- |
 | App / Project Name | `KothaKey` (Play Store target: `KothaKey: Bangla Phonetic`) |
 | Package ID | `io.github.saidur1004.kothakey` |
-| GitHub Remote | `https://github.com/saidur1004/KothaKey.git` (public) |
-| v1.0 Layout Scope | Clean-room Avro-style Phonetic Bangla + English QWERTY + Number/Symbol + Quick Toolbar |
-| Privacy & Monetization | Zero-Internet, ad-free, Password/OTP/`EXTRA_IS_SENSITIVE` auto-incognito |
-| Rendering | Custom Android `View`/`Canvas` in IME + Jetpack Compose + Material 3 in Settings app |
+| GitHub Remote | `https://github.com/saidur1004/KothaKey.git` (Public, Proprietary License) |
+| Platform Sequence | **1. Android** → **2. Windows PC (TSF)** → **3. macOS (InputMethodKit)** via KMP shared core |
+| Privacy & Monetization | Zero-Internet (no `INTERNET` permission), ad-free, Password/OTP/`EXTRA_IS_SENSITIVE` auto-incognito |
+| Android Rendering | Custom Android `View`/`Canvas` in IME + Jetpack Compose + Material 3 in Settings app |
 | Theme Presets | Light, Dark, OLED True Black, Soft Slate, Heritage Minimal |
-| SDK Baseline | `minSdk = 26` (Android 8.0), `compileSdk = 36`, `targetSdk = 36` (Android 16), 16 KB page-size safe |
-| Branching Model | Strictly `main` (approved milestones) and `dev` (all active work) |
+| Android SDK Baseline | `minSdk = 26` (Android 8.0), `compileSdk = 36`, `targetSdk = 36` (Android 16), 16 KB page-size verified |
+| Git Branching | Strictly `main` (approved milestones) & `dev` (active work). No feature branches. |
+| CI/CD Policy | On-demand APK builds via `v*` tags / `workflow_dispatch` only; lightweight PR guard on `main` PRs |
 
-## Milestones & Phases
+---
 
-### Phase 0 — Bootstrap & Architecture Skeleton *(Current)*
+## Avro-Superior Bangla Phonetic & Productivity Blueprint
+
+KothaKey preserves Bangladeshi Avro Phonetic muscle memory via a **100% clean-room Kotlin parser** (zero GPL/MPL copied code) while improving upon traditional phonetic keyboards:
+1. **Strict Pure-Kotlin NFC & Joiner Engine:** Canonical `য়`/`ড়`/`ঢ়`/`ৎ`/`ঃ`/`ঁ`, two-part vowel folding (`ো`/`ৌ`), and explicit `র‍্য` (ZWJ) vs `র্য` (Ref) distinction across every OS.
+2. **Context-Aware Bangla Dictionary & Ambiguity Ranking:** Smart ranking for commonly confused pairs (`ভালো`/`ভাল`, `করি`/`কড়ি`, `তার`/`তাঁর`, `পড়ো`/`পরো`).
+3. **Bangladeshi Habit Fuzzy/Alias Suggestions:** Tolerant suggestions for `bh`/`v`, `sh`/`s`/`S`, `z`/`j`, `ee`/`i`, `oo`/`u`.
+4. **Instant Word Toggle:** Flip a mistyped word between Bangla and raw English (`hello` ↔ `হেল্লো`, `ami` ↔ `আমি`) in one tap without deleting.
+5. **Smart Phonetic Backspace:** Unwinds the last Roman character and re-transliterates while composing; deletes safely by grapheme/conjunct on committed text.
+6. **Personal Spelling Memory:** 100% on-device frequency boost (automatically disabled in password/incognito fields).
+7. **Bangladeshi Daily Productivity:** One-tap `১২৩` ↔ `123` digit toggle, quick `৳` & `।`, pinned + auto-expire OTP-safe clipboard, Quick Snippets, and in-app Phonetic Cheat-Sheet + Live Sandbox.
+8. **Cross-Platform Offline Sync (Future):** Local JSON export/import of personal dictionary & snippets between Android, Windows, and macOS with zero cloud servers.
+
+---
+
+## Phased Milestones
+
+### Phase 0 — Foundation, KMP Purity & On-Demand CI/CD *(Complete)*
 - [x] Verify PC environment (RAM/CPU/Disk/JDK/SDK/Gradle/Git) & remote repo
-- [x] Research AGP 9.1.x, API 36, 16 KB page size & Android IME pitfalls
-- [x] Scaffold 6-module Gradle project + 5 locked theme presets + Direct Boot & Edge-to-Edge skeletons
-- [x] Write all 8 mandatory root documentation files
-- [x] Pass unit tests, lint, `assembleDebug`, and zero-permission security audit
-- [ ] Push `main` and `dev` after user approval
+- [x] Research AGP 9.1.1, Kotlin 2.3.10 + KSP 2.3.6, API 36 Edge-to-Edge, 16 KB alignment & IME pitfalls
+- [x] Scaffold 6-module Gradle project with 5 locked themes, Direct Boot guards & pure-Kotlin `BanglaUnicodeNormalizer`
+- [x] Add `LICENSE`, on-demand `.github/workflows/release-android.yml` & lightweight `pr-check.yml`, plus all 8 mandatory docs
+- [x] Pass unit tests, lint, `assembleDebug`, Zero-Internet manifest audit & 16 KB `zipalign` verification
 
-### Phase 1 — Vertical Slice Custom Canvas IME (`dev`)
-- [ ] Pre-computed key grid geometry + hardware-accelerated `Canvas` renderer
-- [ ] Multi-touch `pointerId` press/move/release tracking + repeat Backspace
-- [ ] English QWERTY + Number/Symbol layout + Shift state machine
-- [ ] Key popup preview + haptic feedback + sound toggle
-- [ ] Spacebar swipe cursor control + quick language switch key
+### Phase 1 — Vertical Slice Custom Canvas IME (`dev` → `v0.1.0-alpha.1`)
+- [ ] Full English QWERTY, Shift (single-tap + double-tap Caps Lock + hold-shift multi-touch), `?123` & `=\<` symbol layouts
+- [ ] Dynamic `imeOptions` Enter key (`Search`, `Send`, `Done`, `Next`, `Go`, `Prev`, `IME_FLAG_NO_ENTER_ACTION`)
+- [ ] Multi-touch `pointerId` tracking + Key Popup Preview with FlorisBoard #3361 release lock
+- [ ] Backspace hold-to-repeat with safe timer cleanup + Spacebar horizontal swipe cursor control
+- [ ] Haptic feedback & sound hook wired to `@Volatile` config snapshot + instant 5-theme switching
+- [ ] Android 16 Edge-to-Edge `WindowInsetsCompat` bottom padding & dynamic density/height layout
+- [ ] Companion App **Live Typing Sandbox** (classic `EditText`, Compose multiline `OutlinedTextField`, Password field, IME action test field)
+- [ ] Automated unit tests + pre-release APK published via `v0.1.0-alpha.1` for real-phone testing
 
-### Phase 2 — Clean-Room Bangla Phonetic Engine (TDD-first)
-- [ ] Pure Kotlin rule parser implementing Avro-style phonetic grammar (zero copied GPL/MPL code)
-- [ ] Raw Roman buffer + composing region + instant phonetic backspace (undo last Roman char & re-transliterate)
-- [ ] Unicode NFC normalization + `য়`/`ড়`/`ঢ়` + `র‍্য` (ZWJ) vs `র্য` (Ref) + `ৎ`/`ঃ`/`ঁ`
-- [ ] 500+ automated unit tests covering conjuncts, kar-phala, and edge cases
+### Phase 2 — Clean-Room Bangla Phonetic Engine (v1.0 Core, TDD-First)
+- [ ] Versioned clean-room Avro-compatible rule parser (longest-match + prefix/suffix context rules) in KMP-clean `:engine-phonetic`
+- [ ] Raw Roman buffer, composing region, Smart Phonetic Backspace & Bangla/English instant layout toggle
+- [ ] Optional Bangla phonetic key hints on QWERTY keys
+- [ ] 500+ cross-platform Golden Test Vectors covering conjuncts (`ক্ষ`, `জ্ঞ`, `ঞ্জ`, `ক্ষ্ম`), kar-phala, `র‍্য`/`র্য`, `ৎ`/`ঃ`/`ঁ`
 
-### Phase 3 — Offline Suggestions & Personal Memory
-- [ ] Compact offline Bangla & English binary trie dictionaries
-- [ ] Candidate bar UI with Bangla ↔ English instant word toggle chip
-- [ ] Local spelling preference boost (disabled automatically in sensitive/incognito fields)
+### Phase 3 — Offline Suggestions, Ambiguity Ranking & Personal Memory (v1.0 Core)
+- [ ] Compact offline Bangla & English binary trie dictionaries (`:engine-suggestions`, KMP-clean)
+- [ ] Ambiguous spelling ranking (`ভালো`/`ভাল`, `করি`/`কড়ি`, `তার`/`তাঁর`, `পড়ো`/`পরো`) + Bangladeshi fuzzy aliases (`bh`/`v`, `sh`/`s`, `z`/`j`, `ee`/`i`, `oo`/`u`)
+- [ ] Candidate bar UI with **Instant Word Toggle** (`hello` ↔ `হেল্লো`, `ami` ↔ `আমি`)
+- [ ] On-device Personal Spelling Memory (strictly disabled in sensitive/incognito fields)
 
-### Phase 4 — Customization, Tools & Companion Settings App
+### Phase 4 — Customization, Productivity Tools & Settings Studio (v1.0 Complete)
 - [ ] Full Compose Settings UI (Appearance, Layout & Typing, Bangla Phonetic, Sound & Haptic, Privacy Center)
-- [ ] Optional Number Row, Bangla key hints, key shape style (`Rounded`, `Pill`, `Classic`, `Borderless`), height slider
 - [ ] Quick Access Toolbar (`১২৩`↔`123` digit toggle, `৳`, `।`, Snippets)
-- [ ] Local Clipboard History (OTP-safe + `EXTRA_IS_SENSITIVE` guard + Pinned vs auto-expire)
+- [ ] Local Clipboard History (Pinned + auto-expire + `EXTRA_IS_SENSITIVE` / OTP guard)
 - [ ] Offline Emoji Picker (`androidx.emoji2`)
-- [ ] In-app Phonetic Cheat-Sheet + Live Typing Sandbox
+- [ ] In-app searchable Phonetic Cheat-Sheet + upgraded Live Sandbox
 
-### Phase 5 — Testing, Profiling & Multi-Device Dogfooding
-- [ ] Compose UI tests + UI Automator / ADB IME test scripts
-- [ ] Memory & frame latency profiling (targets: `<16ms` key response, `~25–45MB` idle RAM)
-- [ ] Real-device compatibility matrix (Samsung One UI, Xiaomi HyperOS, Realme/OPPO ColorOS, Transsion, Pixel)
-- [ ] App matrix (WhatsApp, Messenger, Chrome, Firefox, Compose TextFields, banking/password inputs)
-- [ ] 2–3 weeks personal daily-driver dogfooding
+### Phase 5 — Testing, Profiling, Real-Device Dogfooding & Play Store Launch (v1.0 Release)
+- [ ] Compose UI tests + UI Automator / ADB IME test scripts + memory/frame profiling
+- [ ] Multi-OEM matrix (Samsung One UI, Xiaomi HyperOS, Realme/OPPO ColorOS, Transsion, Pixel) & app matrix (WhatsApp, Messenger, Chrome, Firefox, Compose, banking/password)
+- [ ] 2–3 weeks daily-driver dogfooding → GitHub Secrets release signing → Play Store Data Safety & launch
 
-### Phase 6 — Play Store Release Readiness
-- [ ] Verify latest Google Play Target API & Data Safety requirements
-- [ ] Release signing setup (keystore stored strictly outside Git!)
-- [ ] APK/AAB Analyzer audit (zero `INTERNET`, 16 KB alignment check, R8 verification)
-- [ ] App icon, branding assets, Play Store screenshots & privacy policy hosting
-- [ ] Merge approved milestone `dev` → `main` & publish
+### Phase 6 — Android Polish (v1.5)
+- [ ] URL / Email / Code auto-English detection & per-app language mode memory
+- [ ] One-handed mode, custom Theme Studio color/background picker, Material You dynamic option
+- [ ] Offline local JSON export/import for personal dictionary & snippets (zero cloud)
+
+### Phase 7 — Windows PC IME via KMP + TSF (v2.0)
+- [ ] Convert `:engine-phonetic`, `:engine-suggestions`, and shared specs to Kotlin Multiplatform (`jvm`, `mingwX64`)
+- [ ] Export lightweight C-ABI DLL (`mingwX64`, zero JVM dependency)
+- [ ] Build native C++/COM **Text Services Framework (TSF)** host + Win32/Direct2D caret-near candidate popup + installer
+
+### Phase 8 — macOS IME via KMP + InputMethodKit (v2.5)
+- [ ] Add `macosArm64` & `macosX64` KMP targets building an Apple `XCFramework`
+- [ ] Build Swift/Obj-C **InputMethodKit (`IMKInputController`)** host + caret-near candidate window
+- [ ] Build, code-sign, and notarize on macOS / GitHub Actions `macos-latest` runner
