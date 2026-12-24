@@ -13,7 +13,6 @@ import androidx.core.view.WindowInsetsCompat
 import io.github.saidur1004.kothakey.core.data.DirectBootStorageHelper
 import io.github.saidur1004.kothakey.core.data.KeyboardConfig
 import io.github.saidur1004.kothakey.core.data.KeyboardPreferencesRepository
-import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,16 +20,17 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * KothaKey core InputMethodService.
+ * KothaKey core InputMethodService (Phase 1 Vertical Slice).
  *
- * Key architectural safeguards built into the skeleton:
+ * Architectural safeguards:
  * - Zero-Internet offline operation.
- * - Direct Boot safe (checks UserManager.isUserUnlocked before touching DataStore/Room).
+ * - Direct Boot safe (UserManager.isUserUnlocked check + ACTION_USER_UNLOCKED hot attach).
  * - @Volatile config snapshot observed asynchronously so keystrokes never block on disk I/O.
- * - Android 16 edge-to-edge WindowInsetsCompat bottom padding for gesture/3-button nav bars.
- * - EditorSecurityGuard auto-incognito policy for password/OTP/incognito fields.
+ * - Android 16 mandatory Edge-to-Edge WindowInsetsCompat bottom gesture-bar safe padding.
+ * - EditorSecurityGuard auto-incognito policy for password/OTP/sensitive fields.
+ * - SafeInputConnection guarding Compose TextField & classic EditText editing.
  */
-class KothaKeyInputMethodService : InputMethodService() {
+class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.KeyboardActionListener {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var preferencesRepository: KeyboardPreferencesRepository
@@ -88,7 +88,7 @@ class KothaKeyInputMethodService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        val view = KothaKeyCanvasView(this)
+        val view = KothaKeyCanvasView(this, this)
         keyboardView = view
         applyConfig(preferencesRepository.currentSnapshot)
 
@@ -104,14 +104,24 @@ class KothaKeyInputMethodService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         currentPolicy = EditorSecurityGuard.evaluate(info)
+        safeInputConnection.resetTracking()
         applyConfig(preferencesRepository.currentSnapshot)
 
-        val status = if (currentPolicy.isSensitiveField) {
-            "KothaKey • Incognito (Sensitive Field)"
-        } else {
-            "KothaKey • Offline & Ready"
-        }
-        keyboardView?.setStatusLabel(status)
+        val enterAction = EnterActionResolver.resolve(info)
+        val shouldAutoCap = !currentPolicy.isSensitiveField &&
+            !currentPolicy.forceEnglishAscii &&
+            safeInputConnection.shouldAutoCapitalizeSentence()
+
+        keyboardView?.onEditorStarted(
+            enterActionType = enterAction,
+            sensitiveField = currentPolicy.isSensitiveField,
+            shouldAutoCap = shouldAutoCap,
+        )
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        keyboardView?.cancelAllActiveInput()
+        super.onFinishInputView(finishingInput)
     }
 
     override fun onUpdateSelection(
@@ -131,13 +141,47 @@ class KothaKeyInputMethodService : InputMethodService() {
             candidatesEnd,
         )
         safeInputConnection.onSelectionUpdated(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+
+        if (!currentPolicy.isSensitiveField && !currentPolicy.forceEnglishAscii) {
+            keyboardView?.syncAutoCapitalization(safeInputConnection.shouldAutoCapitalizeSentence())
+        }
+    }
+
+    override fun onCommitText(text: String) {
+        safeInputConnection.commitText(text, 1)
+        if (text == " " || text == "." || text == "!" || text == "?" || text == "\n") {
+            if (!currentPolicy.isSensitiveField && !currentPolicy.forceEnglishAscii) {
+                keyboardView?.syncAutoCapitalization(safeInputConnection.shouldAutoCapitalizeSentence())
+            }
+        }
+    }
+
+    override fun onBackspace() {
+        safeInputConnection.deleteBackward()
+        if (!currentPolicy.isSensitiveField && !currentPolicy.forceEnglishAscii) {
+            keyboardView?.syncAutoCapitalization(safeInputConnection.shouldAutoCapitalizeSentence())
+        }
+    }
+
+    override fun onEnter(actionType: EnterActionType) {
+        safeInputConnection.performEnterAction(actionType)
+    }
+
+    override fun onMoveCursor(steps: Int) {
+        safeInputConnection.moveCursorBy(steps)
+    }
+
+    override fun onLanguageToggleRequested() {
+        // Phase 2 will toggle Clean-Room Avro Bangla Phonetic here.
+        keyboardView?.setTemporaryStatusHint("Bangla Phonetic Engine arrives in Phase 2")
     }
 
     private fun applyConfig(config: KeyboardConfig) {
-        keyboardView?.applyPalette(KothaKeyThemes.byId(config.themeId))
+        keyboardView?.applyConfig(config)
     }
 
     override fun onDestroy() {
+        keyboardView?.cancelAllActiveInput()
         unregisterUserUnlockReceiver()
         serviceScope.cancel()
         keyboardView = null

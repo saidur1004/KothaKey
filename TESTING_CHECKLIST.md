@@ -11,7 +11,7 @@
 - [x] `:core-design`: 5 locked presets exist, OLED True Black `#000000`, high-contrast text/key verification
 - [x] `:core-data`: `KeyboardConfig` bounds clamping & Direct Boot safety contract
 - [x] `:ime-service`: `EditorSecurityGuard` password/web-password/number-password/incognito/regular fields
-- [ ] `:ime-service` (Phase 1): `ShiftStateMachine`, `KeyboardLayoutEngine` (QWERTY/`?123`/`=\<`/hit-test/`imeOptions` including `IME_FLAG_NO_ENTER_ACTION`), `SpacebarCursorController`
+- [x] `:ime-service` (Phase 1): `ShiftStateMachine`, `KeyboardLayoutEngine` (QWERTY/`?123`/`=\<`/hit-test/`imeOptions` including `IME_FLAG_NO_ENTER_ACTION`), `SpacebarCursorController`
 - [x] `:app`: Package ID metadata verification
 
 ## 3. Automated Quality, Lint & Security Gate

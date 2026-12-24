@@ -40,15 +40,15 @@ KothaKey preserves Bangladeshi Avro Phonetic muscle memory via a **100% clean-ro
 - [x] Add `LICENSE`, on-demand `.github/workflows/release-android.yml` & lightweight `pr-check.yml`, plus all 8 mandatory docs
 - [x] Pass unit tests, lint, `assembleDebug`, Zero-Internet manifest audit & 16 KB `zipalign` verification
 
-### Phase 1 — Vertical Slice Custom Canvas IME (`dev` → `v0.1.0-alpha.1`)
-- [ ] Full English QWERTY, Shift (single-tap + double-tap Caps Lock + hold-shift multi-touch), `?123` & `=\<` symbol layouts
-- [ ] Dynamic `imeOptions` Enter key (`Search`, `Send`, `Done`, `Next`, `Go`, `Prev`, `IME_FLAG_NO_ENTER_ACTION`)
-- [ ] Multi-touch `pointerId` tracking + Key Popup Preview with FlorisBoard #3361 release lock
-- [ ] Backspace hold-to-repeat with safe timer cleanup + Spacebar horizontal swipe cursor control
-- [ ] Haptic feedback & sound hook wired to `@Volatile` config snapshot + instant 5-theme switching
-- [ ] Android 16 Edge-to-Edge `WindowInsetsCompat` bottom padding & dynamic density/height layout
-- [ ] Companion App **Live Typing Sandbox** (classic `EditText`, Compose multiline `OutlinedTextField`, Password field, IME action test field)
-- [ ] Automated unit tests + pre-release APK published via `v0.1.0-alpha.1` for real-phone testing
+### Phase 1 — Vertical Slice Custom Canvas IME (`dev` → `v0.1.0-alpha.1`) *(Built — Pending Phone Verification)*
+- [x] Full English QWERTY, Shift (single-tap + double-tap Caps Lock + hold-shift multi-touch), `?123` & `=\<` symbol layouts
+- [x] Dynamic `imeOptions` Enter key (`Search`, `Send`, `Done`, `Next`, `Go`, `Prev`, `IME_FLAG_NO_ENTER_ACTION`)
+- [x] Multi-touch `pointerId` tracking + Key Popup Preview with FlorisBoard #3361 release lock
+- [x] Backspace hold-to-repeat with safe timer cleanup + Spacebar horizontal swipe cursor control
+- [x] Haptic feedback & sound hook wired to `@Volatile` config snapshot + instant 5-theme switching
+- [x] Android 16 Edge-to-Edge `WindowInsetsCompat` bottom padding & dynamic density/height layout
+- [x] Companion App **Live Typing Sandbox** (classic `EditText`, Compose multiline `OutlinedTextField`, Password field, IME action test field)
+- [x] Automated unit tests (27/27) + pre-release APK published via `v0.1.0-alpha.1` for real-phone testing
 
 ### Phase 2 — Clean-Room Bangla Phonetic Engine (v1.0 Core, TDD-First)
 - [ ] Versioned clean-room Avro-compatible rule parser (longest-match + prefix/suffix context rules) in KMP-clean `:engine-phonetic`

@@ -7,40 +7,60 @@
 - **Project:** KothaKey (`io.github.saidur1004.kothakey`)
 - **Local Path:** `D:\NativeAppProjects\KothaKey`
 - **Remote:** `https://github.com/saidur1004/KothaKey.git` (Public, Proprietary `LICENSE`)
-- **Current Version:** `0.1.0-alpha01`
-- **Current Phase:** Step A (Foundation + KMP Purity + On-Demand CI/CD) verified on `main` & `dev` → Proceeding to Phase 1 (Vertical Slice Custom Canvas IME) on `dev`
-- **Branches:** Strictly 2 branches — `main` (clean approved baseline) and `dev` (active development)
+- **Current Version / Milestone Tag:** `0.1.0-alpha01` / Pre-release tag `v0.1.0-alpha.1` (on `dev`)
+- **Current Phase:** **Phase 1 — Vertical Slice Custom Canvas IME complete on `dev`** → awaiting real Android phone testing & user approval before merging `dev` → `main`
+- **Branches:** Strictly 2 branches — `main` (clean Step A baseline `f8962f0`) and `dev` (Phase 1 implementation)
 
 ## Verified Local Environment (2026-12-25)
 
 - **OS:** Windows 11 Pro (`10.0.26300`)
 - **CPU:** AMD Ryzen 5 PRO 5650GE (6 cores / 12 threads, Virtualization enabled)
-- **RAM:** `13.9 GB` total (`6.1 GB` free after cleanup — healthy for builds; milestone APKs tested on physical Android phone)
+- **RAM:** `13.9 GB` total (`6.1 GB` free)
 - **Disk Free:** `C:` `113.6 GB`, `D:` `79.5 GB`
-- **JDK:** Temurin OpenJDK `21.0.12.1 LTS`
-- **Android SDK:** `C:\Users\saidu\AppData\Local\Android\Sdk` (gitignored `local.properties`; `android-34/35/36/37.0`, `build-tools 36.0.0`, `ndk 28.2.13676358`, `platform-tools`)
-- **Git / CLI:** Git `2.55.0.windows.5` (`Saidur Rahman`); `gh` CLI not installed locally (releases triggered via tag push → GitHub Actions `softprops/action-gh-release`)
+- **JDK / SDK / Gradle:** Temurin JDK `21.0.12.1 LTS`, Android SDK API `34–37` (`compileSdk/targetSdk = 36`, `minSdk = 26`), Gradle `9.3.1`, AGP `9.1.1`, Kotlin `2.3.10`, KSP `2.3.6`
 
-## Completed Work (Step A Baseline)
+## Completed Work
 
-1. Upgraded `:engine-phonetic` `BanglaUnicodeNormalizer.kt` to **100% Pure Kotlin (`commonMain`-clean)** — removed `java.text.Normalizer` dependency, added canonical nukta (`য়`/`ড়`/`ঢ়`) + two-part vowel sign (`ো`/`ৌ`) folding + explicit `ZWJ`/`ZWNJ` preservation + cross-platform Golden Test Vectors.
-2. Strengthened Direct Boot safety in `KothaKeyInputMethodService.kt` with `ACTION_USER_UNLOCKED` receiver so pre-unlock boot seamlessly attaches DataStore once unlocked.
-3. Added proprietary root `LICENSE` file.
-4. Added On-Demand GitHub Actions CI/CD:
-   - `.github/workflows/release-android.yml` — runs **only** on `v*` tags or `workflow_dispatch` (unit tests, lint, debug/test APK, Zero-Internet manifest audit, 16 KB `zipalign`, SHA-256 checksum, GitHub Pre-release/Release).
-   - `.github/workflows/pr-check.yml` — runs **only** on `pull_request` to `main` or `workflow_dispatch` (secret guard, Zero-Internet guard, KMP purity guard, fast shared-core unit tests).
-5. Updated all 8 mandatory docs (`README.md`, `ARCHITECTURE.md`, `PROJECT_ROADMAP.md`, `RESEARCH_NOTES.md`, `PRIVACY_AND_SECURITY.md`, `TESTING_CHECKLIST.md`, `AGENTS.md`, `project_progress.md`) with KMP Android→Windows(TSF)→macOS(IMK) strategy and Avro-superior Bangla phonetic roadmap.
+### Step A — Foundation, KMP Purity & On-Demand CI/CD (on `main` & `dev`)
+- Upgraded `:engine-phonetic` `BanglaUnicodeNormalizer.kt` to 100% Pure Kotlin (`commonMain`-clean, zero `java.text.Normalizer`) + cross-platform Golden Test Vectors.
+- Added `ACTION_USER_UNLOCKED` Direct Boot transition in `KothaKeyInputMethodService.kt`.
+- Added proprietary root `LICENSE`, `.github/workflows/release-android.yml` (on-demand `v*` / `workflow_dispatch`), `.github/workflows/pr-check.yml`, and updated all 8 mandatory docs with KMP Android→Windows(TSF)→macOS(IMK) strategy and Avro-superior phonetic roadmap.
 
-## Build, Test & Security Verification Log (Step A)
+### Step B — Phase 1: Vertical Slice Custom Canvas IME (on `dev` ONLY)
+- **Layout & State Engines (`:ime-service`):**
+  - `KeyboardLayoutEngine.kt`: English QWERTY (+ optional Number Row with fallback top-row number hints), `?123` Primary Symbols (with `৳` Taka & `।` Dari), `=\<` Secondary Symbols, dynamic density/orientation/height-scale rect calculation with edge-to-edge hit-targets.
+  - `ShiftStateMachine.kt`: Single-tap one-shot, double-tap Caps Lock (320ms window), multi-touch Hold-Shift + tap letters, and sentence auto-capitalization.
+  - `EnterActionResolver.kt`: Dynamic `imeOptions` (`Search`, `Send`, `Done`, `Next`, `Go`, `Prev`, `Newline`) strictly honoring `IME_FLAG_NO_ENTER_ACTION`.
+  - `SpacebarCursorController.kt`: Touch-slop protected horizontal swipe cursor scrubbing that cancels pending space commit.
+- **Custom Canvas View & Guards (`:ime-service`):**
+  - `KothaKeyCanvasView.kt`: Hardware-accelerated `Canvas` keyboard with zero allocations in `onDraw`, strict `pointerId` multi-touch, FlorisBoard #3361 hysteresis lock on key release, Backspace hold-to-repeat with safe timer cleanup (`UP`/`POINTER_UP`/`CANCEL`/`onFinishInputView`/`onDetachedFromWindow`), instant 5-theme switching (`Light`, `Dark`, `OLED True Black`, `Soft Slate`, `Heritage Minimal`), and Android 16 Edge-to-Edge `WindowInsetsCompat` bottom padding.
+  - `KeyPopupPreviewController.kt`: Lightweight floating `PopupWindow` key preview clamped inside keyboard bounds.
+  - `KeyboardFeedbackController.kt`: Zero-permission native haptic (`View.performHapticFeedback`) + `AudioManager.playSoundEffect`.
+  - `SafeInputConnection.kt`: Compose `OutlinedTextField`/`BasicTextField` & classic `EditText` safe commit, selection-aware `deleteBackward()`, `DPAD_LEFT/RIGHT` cursor steps, and `onUpdateSelection` sync.
+- **Companion App (`:app`):**
+  - Upgraded `MainActivity.kt` with segmented tabs (**Setup & Sandbox** + **Themes & Controls**), Live Typing Sandbox (Classic multiline `EditText`, Compose multiline `OutlinedTextField`, Password auto-incognito field, Search & Send IME action fields with live trigger log), plus live controls for Number Row, Haptic, Sound, Auto-Cap, Key Shape (`Rounded`/`Pill`/`Classic`/`Borderless`), and Keyboard Height (`80%–130%`).
 
-- **Toolchain:** AGP `9.1.1`, Gradle `9.3.1`, Kotlin `2.3.10`, KSP `2.3.6`, Compose BOM `2026.06.00`, Room `2.8.4`, DataStore `1.2.1`, `minSdk = 26`, `compileSdk = 36`, `targetSdk = 36`.
-- **Verification:** `.\gradlew.bat testDebugUnitTest test lint assembleDebug --no-daemon` + Zero-Internet manifest audit + 16 KB `zipalign` + KMP purity check (zero `java.*`/`android.*` imports in shared engines).
+## Build, Test & Security Verification Log (Phase 1 — 2026-12-25)
+
+- **`./gradlew testDebugUnitTest test lint assembleDebug --no-daemon`:** **BUILD SUCCESSFUL (49s)** — 0 lint errors across all Android modules.
+- **Unit Tests:** **27 / 27 passed (0 failures, 0 errors)** across 10 test suites:
+  - `:engine-phonetic`: `BanglaUnicodeNormalizerTest` (4/4)
+  - `:engine-suggestions`: `SuggestionEngineTest` (1/1)
+  - `:core-design`: `KothaKeyThemeSpecTest` (3/3)
+  - `:core-data`: `KeyboardConfigTest` (1/1)
+  - `:ime-service`: `EditorSecurityGuardTest` (4/4), `EnterActionResolverTest` (2/2), `KeyboardLayoutEngineTest` (4/4), `ShiftStateMachineTest` (4/4), `SpacebarCursorControllerTest` (3/3)
+  - `:app`: `AppMetadataTest` (1/1)
+- **KMP Purity Audit:** **PASS** — zero `java.*` or `android.*` imports in `:engine-phonetic` or `:engine-suggestions`.
+- **Merged Manifest Permission Audit:** **PASS** — ZERO `INTERNET`, ZERO `ACCESS_NETWORK_STATE`, ZERO `READ_CONTACTS`, ZERO `VIBRATE`.
+- **Debug APK & 16 KB Alignment:** `app-debug.apk` = `12.67 MB`; `zipalign -c -P 16 -v 4` → **Verification successful (exit 0)**.
 
 ## Known Issues / Notes
 
-- `ANDROID_HOME`/`ANDROID_SDK_ROOT` env vars are unset on this machine; builds use gitignored `local.properties`.
-- `gh` CLI is not installed locally; automated GitHub Pre-releases run via GitHub Actions on `v*` tag push.
+- Language toggle key (`EN`) currently displays a placeholder strip hint (`"Bangla Phonetic Engine arrives in Phase 2"`) until Phase 2 implements the Clean-Room Avro Phonetic Engine.
+- `dev` has NOT been merged into `main` pending physical Android phone testing and explicit user approval.
 
 ## Next Step
 
-- On `dev` branch ONLY (do not merge into `main` until user approves): build **Phase 1 — Vertical Slice Custom Canvas IME** + **Live Typing Sandbox** + comprehensive unit tests, then publish `v0.1.0-alpha.1` pre-release APK.
+1. User downloads `v0.1.0-alpha.1` test APK from GitHub Releases and verifies Phase 1 on a physical Android phone.
+2. Fix any reported UX/OEM quirks on `dev`, then merge Phase 1 into `main` upon user approval.
+3. Begin **Phase 2 — Clean-Room Bangla Phonetic Engine (TDD-first, KMP-clean)** on `dev`.
