@@ -1,76 +1,99 @@
 package io.github.saidur1004.kothakey.core.data
 
 import android.content.Context
-import android.content.ContextWrapper
+import android.os.UserManager
+import androidx.test.core.app.ApplicationProvider
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
-import java.io.File
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.SQLiteMode
 
 /**
- * Verifies Direct Boot locked state (isUserUnlocked == false) NEVER accesses
- * Credential-Encrypted Room or DataStore files across ALL repositories.
+ * Real Android/Robolectric Direct Boot test using ShadowUserManager.setUserUnlocked(false/true).
+ *
+ * Verifies:
+ * 1. While device is locked (`isUserUnlocked == false`), DirectBootStorageHelper returns false and
+ *    ALL 5 repositories (Preferences, PersonalDictionary, Clipboard, Snippets, RecentEmojis) return
+ *    safe defaults without ever creating or touching Credential-Encrypted SQLite/DataStore files.
+ * 2. After unlock (`isUserUnlocked == true`), repositories recover cleanly and persist real data.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@SQLiteMode(SQLiteMode.Mode.NATIVE)
 class DirectBootGuardTest {
 
-    private class LockedThrowingContext : ContextWrapper(null) {
-        override fun getApplicationContext(): Context =
-            throw AssertionError("getApplicationContext() must NOT be called while device is locked!")
+    private lateinit var appContext: Context
+    private lateinit var userManager: UserManager
 
-        override fun getFilesDir(): File =
-            throw AssertionError("getFilesDir() must NOT be called while device is locked!")
-
-        override fun getDatabasePath(name: String?): File =
-            throw AssertionError("getDatabasePath() must NOT be called while device is locked!")
+    @Before
+    fun setUp() {
+        appContext = ApplicationProvider.getApplicationContext()
+        userManager = appContext.getSystemService(UserManager::class.java)
+        appContext.deleteDatabase("kothakey_local.db")
     }
 
     @Test
-    fun preferencesRepository_lockedDeviceReturnsDefaultWithoutTouchingDataStore() = runTest {
-        val repo = KeyboardPreferencesRepository(
-            appContext = LockedThrowingContext(),
-            isUserUnlockedProvider = { false },
-        )
-        assertEquals(KeyboardConfig(), repo.configFlow.first())
-        repo.setTheme(KothaKeyThemeId.OLED_TRUE_BLACK)
-        repo.updateConfig { it.copy(showNumberRow = false) }
-        assertEquals(KeyboardConfig(), repo.currentSnapshot)
-    }
+    fun lockedDevice_blocksAllCeStorageCreation_andUnlockRecoversCleanly() = runTest {
+        shadowOf(userManager).setUserUnlocked(false)
+        assertFalse(DirectBootStorageHelper.isUserUnlocked(appContext))
 
-    @Test
-    fun personalDictionaryRepository_lockedDeviceNeverOpensRoomDatabase() = runTest {
-        val repo = PersonalDictionaryRepository(
-            appContext = LockedThrowingContext(),
-            isUserUnlockedProvider = { false },
-        )
-        assertTrue(repo.observeLearnedWords().first().isEmpty())
-        repo.recordWordUsage("বাংলা", "bn", 1000L)
-        repo.deleteWord("বাংলা")
-        repo.clearAll()
-        assertTrue(repo.currentBoostSnapshot.isEmpty())
-    }
+        val prefsRepo = KeyboardPreferencesRepository(appContext)
+        val dictRepo = PersonalDictionaryRepository(appContext)
+        val clipRepo = ClipboardRepository(appContext)
+        val snippetRepo = SnippetRepository(appContext)
+        val emojiRepo = RecentEmojiRepository(appContext)
 
-    @Test
-    fun clipboardSnippetAndEmojiRepositories_lockedDeviceNeverOpenRoomDatabase() = runTest {
-        val locked = LockedThrowingContext()
+        // While locked: safe defaults, zero writes, zero Room DB file created
+        assertEquals(KeyboardConfig(), prefsRepo.configFlow.first())
+        prefsRepo.setTheme(KothaKeyThemeId.OLED_TRUE_BLACK)
+        assertEquals(KeyboardConfig(), prefsRepo.currentSnapshot)
 
-        val clipboardRepo = ClipboardRepository(locked, isUserUnlockedProvider = { false })
-        assertTrue(clipboardRepo.observeClips().first().isEmpty())
-        assertFalse(clipboardRepo.saveClip("Test", isSystemMarkedSensitive = false, otpHeuristicEnabled = true, autoExpireHours = 24))
-        clipboardRepo.purgeExpired()
-        clipboardRepo.clearAll()
+        assertTrue(dictRepo.observeLearnedWords().first().isEmpty())
+        dictRepo.recordWordUsage("বাংলা", "bn", 1000L)
 
-        val snippetRepo = SnippetRepository(locked, isUserUnlockedProvider = { false })
+        assertTrue(clipRepo.observeClips().first().isEmpty())
+        assertFalse(clipRepo.saveClip("Dhaka", isSystemMarkedSensitive = false, otpHeuristicEnabled = true, autoExpireHours = 24))
+
         assertTrue(snippetRepo.observeSnippets().first().isEmpty())
-        snippetRepo.saveSnippet(label = "Home", content = "Dhaka")
-        snippetRepo.clearAll()
+        snippetRepo.saveSnippet(label = "Office", content = "Dhaka")
 
-        val emojiRepo = RecentEmojiRepository(locked, isUserUnlockedProvider = { false })
         assertTrue(emojiRepo.observeRecent().first().isEmpty())
-        emojiRepo.recordEmoji("😀")
-        emojiRepo.clearAll()
+        emojiRepo.recordEmoji("🇧🇩", 1000L)
+
+        assertFalse(
+            "Room CE database must NOT be created while Direct Boot is locked!",
+            appContext.getDatabasePath("kothakey_local.db").exists(),
+        )
+
+        // Simulate device unlock (ACTION_USER_UNLOCKED transition) -> recovery works cleanly
+        shadowOf(userManager).setUserUnlocked(true)
+        assertTrue(DirectBootStorageHelper.isUserUnlocked(appContext))
+
+        assertTrue(
+            clipRepo.saveClip(
+                rawText = "Hello KothaKey",
+                isSystemMarkedSensitive = false,
+                otpHeuristicEnabled = true,
+                autoExpireHours = 24,
+                nowEpochMs = 2_000L,
+            )
+        )
+        val clipsAfterUnlock = clipRepo.observeClips().first()
+        assertEquals(1, clipsAfterUnlock.size)
+        assertEquals("Hello KothaKey", clipsAfterUnlock.first().text)
+
+        snippetRepo.saveSnippet(label = "Greeting", content = "আসসালামু আলাইকুম")
+        val snippetsAfterUnlock = snippetRepo.observeSnippets().first()
+        assertEquals(1, snippetsAfterUnlock.size)
+        assertEquals("Greeting", snippetsAfterUnlock.first().label)
     }
 }

@@ -1,7 +1,7 @@
-name: Release Android APK (On-Demand)
+name: Release Android APK & AAB (On-Demand)
 
-# Runs ONLY on explicit version tags (e.g. v0.1.0-alpha.1) or manual dispatch.
-# Regular pushes to main/dev NEVER trigger heavy APK builds.
+# Runs ONLY on explicit version tags (e.g. v0.5.0-rc.1) or manual dispatch.
+# Regular pushes to main/dev NEVER trigger heavy APK/AAB builds.
 on:
   push:
     tags:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag name (e.g. v0.1.0-alpha.1)'
+        description: 'Release tag name (e.g. v0.5.0-rc.1)'
         required: true
         type: string
       prerelease:
@@ -20,7 +20,7 @@ on:
       release_notes:
         description: 'Optional release notes summary'
         required: false
-        default: 'KothaKey test milestone APK (unsigned debug/pre-release build for phone testing).'
+        default: 'KothaKey milestone build verified with unit/Robolectric/SQLite tests, R8 release checks, zero-permission audit, and 16 KB alignment.'
         type: string
 
 permissions:
@@ -45,26 +45,44 @@ jobs:
       - name: Ensure Gradle wrapper is executable
         run: chmod +x ./gradlew
 
-      - name: Run Unit Tests, Lint & Assemble Debug APK
-        run: ./gradlew testDebugUnitTest test lint assembleDebug --no-daemon
-
-      - name: Privacy Audit (Merged Manifest must have ZERO network/audio/vibrate/contacts permissions)
+      - name: KMP Purity & Room Safety Audit
         run: |
-          MANIFEST="app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml"
-          test -f "$MANIFEST"
-          if grep -E "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|READ_CONTACTS|RECORD_AUDIO|VIBRATE)" "$MANIFEST"; then
-            echo "ERROR: Unauthorized permission found in merged manifest!"
+          if grep -rnE '^\s*import\s+(java\.|android\.)' engine-phonetic/src/main engine-suggestions/src/main; then
+            echo "ERROR: KMP purity violation detected in shared engine!"
             exit 1
           fi
-          echo "PASS: Merged manifest contains zero network/audio/vibrate/contacts permissions."
+          if grep -rnE '^\s*[^/*].*fallbackToDestructiveMigration' core-data/src/main; then
+            echo "ERROR: fallbackToDestructiveMigration is strictly banned!"
+            exit 1
+          fi
+          echo "PASS: KMP purity & Room non-destructive migration checks succeeded."
 
-      - name: 16 KB Page Size Alignment Audit (zipalign)
+      - name: Run Unit, Robolectric, SQLite Migration, Lint, Debug & R8 Release Builds
+        run: ./gradlew testDebugUnitTest test lint assembleDebug assembleRelease bundleRelease --no-daemon
+
+      - name: Privacy Audit (Debug & Release Merged Manifests must have ZERO network/audio/vibrate/contacts permissions)
+        run: |
+          for MANIFEST in \
+            "app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml" \
+            "app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"; do
+            test -f "$MANIFEST"
+            if grep -E "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|READ_CONTACTS|RECORD_AUDIO|VIBRATE)" "$MANIFEST"; then
+              echo "ERROR: Unauthorized permission found in $MANIFEST!"
+              exit 1
+            fi
+          done
+          echo "PASS: Both Debug and Release merged manifests contain zero unauthorized permissions."
+
+      - name: 16 KB Page Size Alignment Audit (Debug & Release APKs)
         run: |
           ZIPALIGN=$(find "${ANDROID_HOME}/build-tools" -name zipalign | sort -V | tail -n 1)
           echo "Using zipalign: $ZIPALIGN"
-          "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/debug/app-debug.apk | tail -n 20
+          "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/debug/app-debug.apk | tail -n 10
+          REL_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          test -f "$REL_APK"
+          "$ZIPALIGN" -c -P 16 -v 4 "$REL_APK" | tail -n 10
 
-      - name: Prepare Release Artifacts & SHA-256 Checksum
+      - name: Prepare Release Artifacts & SHA-256 Checksums
         id: artifacts
         env:
           INPUT_TAG: ${{ inputs.tag_name }}
@@ -84,17 +102,20 @@ jobs:
           mkdir -p release-out
           APK_NAME="KothaKey-${TAG}-debug-test.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "release-out/${APK_NAME}"
-          (cd release-out && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+
+          AAB_SRC="app/build/outputs/bundle/release/app-release.aab"
+          AAB_NAME="KothaKey-${TAG}-release-unsigned.aab"
+          cp "${AAB_SRC}" "release-out/${AAB_NAME}"
+
+          (cd release-out && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256" && sha256sum "${AAB_NAME}" > "${AAB_NAME}.sha256")
 
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
           echo "apk_path=release-out/${APK_NAME}" >> "$GITHUB_OUTPUT"
-          echo "sha_path=release-out/${APK_NAME}.sha256" >> "$GITHUB_OUTPUT"
+          echo "apk_sha=release-out/${APK_NAME}.sha256" >> "$GITHUB_OUTPUT"
+          echo "aab_path=release-out/${AAB_NAME}" >> "$GITHUB_OUTPUT"
+          echo "aab_sha=release-out/${AAB_NAME}.sha256" >> "$GITHUB_OUTPUT"
 
-      # Future Production Signing Note:
-      # Never store release keystores in this public repo. When ready for Play Store
-      # signed builds, decode KEYSTORE_BASE64 + signing secrets from GitHub Actions Secrets
-      # and build assembleRelease / bundleRelease instead of assembleDebug.
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -105,10 +126,15 @@ jobs:
           body: |
             ### KothaKey Milestone Build (`${{ steps.artifacts.outputs.tag }}`)
 
-            > **Build Type:** Pre-release Test APK (Debug-signed for Android device testing).
-            > **Privacy Verified:** Zero `INTERNET` permission, zero ads, 16 KB page-size aligned.
+            > **Artifacts:**
+            > - `KothaKey-${{ steps.artifacts.outputs.tag }}-debug-test.apk` — Installable debug-signed APK for direct Android phone testing.
+            > - `KothaKey-${{ steps.artifacts.outputs.tag }}-release-unsigned.aab` — R8-minified Play Store release bundle (sign locally or via GitHub Secrets before Play Console upload).
+            >
+            > **Privacy & Compliance Verified:** Zero `INTERNET`, zero `RECORD_AUDIO`, zero `VIBRATE`, zero `READ_CONTACTS`, non-destructive Room migrations, 16 KB page-size aligned.
 
-            ${{ inputs.release_notes || 'Automated milestone verification passed: unit tests, lint, zero-internet manifest audit, and 16 KB alignment.' }}
+            ${{ inputs.release_notes || 'Automated verification passed: unit/Robolectric/SQLite migration tests, lint, R8 release build, zero-permission audit, and 16 KB alignment.' }}
           files: |
             ${{ steps.artifacts.outputs.apk_path }}
-            ${{ steps.artifacts.outputs.sha_path }}
+            ${{ steps.artifacts.outputs.apk_sha }}
+            ${{ steps.artifacts.outputs.aab_path }}
+            ${{ steps.artifacts.outputs.aab_sha }}

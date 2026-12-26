@@ -35,6 +35,7 @@ google-services.json
 
 # Profiling, crashes & captures
 captures/
+scripts/e2e/output/
 *.hprof
 *.log
 hs_err_pid*

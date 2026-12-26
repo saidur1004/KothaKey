@@ -17,14 +17,43 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // Environment-gated release signing (ZERO keystores or passwords committed to public repo!)
+        val keystorePath = System.getenv("KOTHAKEY_KEYSTORE_PATH")
+        val keystorePassword = System.getenv("KOTHAKEY_KEYSTORE_PASSWORD")
+        val keyAliasEnv = System.getenv("KOTHAKEY_KEY_ALIAS")
+        val keyPasswordEnv = System.getenv("KOTHAKEY_KEY_PASSWORD")
+        if (!keystorePath.isNullOrBlank() &&
+            !keystorePassword.isNullOrBlank() &&
+            !keyAliasEnv.isNullOrBlank() &&
+            !keyPasswordEnv.isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                keyAlias = keyAliasEnv
+                keyPassword = keyPasswordEnv
+            }
+        }
+    }
+
     buildTypes {
         release {
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        // Non-debuggable R8-minified profileable build strictly for local AVD PSS & gfxinfo benchmarking
+        create("benchmark") {
+            initWith(getByName("release"))
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
 

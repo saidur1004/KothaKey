@@ -115,6 +115,15 @@ class EmojiPanelView(
             LayoutParams(dp(38), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(4) },
         )
 
+        val tabRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val tabScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tabRow, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+
         EmojiCategory.entries.forEach { category ->
             val tab = TextView(context).apply {
                 text = category.icon
@@ -132,11 +141,15 @@ class EmojiPanelView(
                 }
             }
             categoryTabViews += category to tab
-            headerBar.addView(
+            tabRow.addView(
                 tab,
-                LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(2) },
+                LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(2) },
             )
         }
+        headerBar.addView(
+            tabScroll,
+            LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(4) },
+        )
     }
 
     private fun buildSearchPanel() {

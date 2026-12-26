@@ -102,5 +102,6 @@ class Phase4EngineFeaturesTest {
 
         val recent = OfflineEmojiCatalog.byCategory(EmojiCategory.RECENT, recentGlyphs = listOf("🔥", "🇧🇩"))
         assertEquals(listOf("🔥", "🇧🇩"), recent)
+        assertTrue("Expected 500+ curated emojis, got ${OfflineEmojiCatalog.all.size}", OfflineEmojiCatalog.all.size >= 500)
     }
 }

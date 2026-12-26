@@ -175,6 +175,16 @@ class KothaKeyCanvasView(
     private val keyRectF = RectF()
     private val shadowRectF = RectF()
 
+    // Pre-computed vertical text baseline offsets (zero font-metric recomputation per key in onDraw)
+    private var primaryBaselineOffset: Float = 0f
+    private var specialBaselineOffset: Float = 0f
+    private var accentLabelBaselineOffset: Float = 0f
+    private var accentBaselineOffset: Float = 0f
+    private var stripBaselineOffset: Float = 0f
+    private var stripSubBaselineOffset: Float = 0f
+    private var chipBaselineOffset: Float = 0f
+    private var chipAccentBaselineOffset: Float = 0f
+
     // Multi-touch pointer tracking strictly keyed by pointerId
     private data class PointerSession(
         val pointerId: Int,
@@ -238,6 +248,15 @@ class KothaKeyCanvasView(
         keyBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
         chipBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
         chipAccentBorderPaint.strokeWidth = (1.1f * density).coerceAtLeast(1f)
+
+        primaryBaselineOffset = (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+        specialBaselineOffset = (specialTextPaint.descent() + specialTextPaint.ascent()) * 0.5f
+        accentLabelBaselineOffset = (accentLabelTextPaint.descent() + accentLabelTextPaint.ascent()) * 0.5f
+        accentBaselineOffset = (accentTextPaint.descent() + accentTextPaint.ascent()) * 0.5f
+        stripBaselineOffset = (stripTextPaint.descent() + stripTextPaint.ascent()) * 0.5f
+        stripSubBaselineOffset = (stripSubTextPaint.descent() + stripSubTextPaint.ascent()) * 0.5f
+        chipBaselineOffset = (chipTextPaint.descent() + chipTextPaint.ascent()) * 0.5f
+        chipAccentBaselineOffset = (chipAccentTextPaint.descent() + chipAccentTextPaint.ascent()) * 0.5f
     }
 
     fun applyConfig(newConfig: KeyboardConfig) {
@@ -661,10 +680,10 @@ class KothaKeyCanvasView(
                 }
                 val border = if (slot.selected) chipAccentBorderPaint else chipBorderPaint
                 val textPaint = if (slot.selected) chipAccentTextPaint else chipTextPaint
+                val offset = if (slot.selected) chipAccentBaselineOffset else chipBaselineOffset
                 canvas.drawRoundRect(slot.rect, radius, radius, fill)
                 canvas.drawRoundRect(slot.rect, radius, radius, border)
-                val baseline = slot.rect.centerY() - ((textPaint.descent() + textPaint.ascent()) * 0.5f)
-                canvas.drawText(slot.label, slot.rect.centerX(), baseline, textPaint)
+                canvas.drawText(slot.label, slot.rect.centerX(), slot.rect.centerY() - offset, textPaint)
             }
             return
         }
@@ -687,11 +706,11 @@ class KothaKeyCanvasView(
                 }
                 val border = if (i == 0 || isAccentKind) chipAccentBorderPaint else chipBorderPaint
                 val textPaint = if (isAccentKind) chipAccentTextPaint else chipTextPaint
+                val offset = if (isAccentKind) chipAccentBaselineOffset else chipBaselineOffset
 
                 canvas.drawRoundRect(slot.rect, radius, radius, fill)
                 canvas.drawRoundRect(slot.rect, radius, radius, border)
-                val baseline = slot.rect.centerY() - ((textPaint.descent() + textPaint.ascent()) * 0.5f)
-                canvas.drawText(slot.displayLabel, slot.rect.centerX(), baseline, textPaint)
+                canvas.drawText(slot.displayLabel, slot.rect.centerX(), slot.rect.centerY() - offset, textPaint)
             }
             return
         }
@@ -708,10 +727,10 @@ class KothaKeyCanvasView(
                 }
                 val border = if (slot.active) chipAccentBorderPaint else chipBorderPaint
                 val textPaint = if (slot.active) chipAccentTextPaint else chipTextPaint
+                val offset = if (slot.active) chipAccentBaselineOffset else chipBaselineOffset
                 canvas.drawRoundRect(slot.rect, radius, radius, fill)
                 canvas.drawRoundRect(slot.rect, radius, radius, border)
-                val baseline = slot.rect.centerY() - ((textPaint.descent() + textPaint.ascent()) * 0.5f)
-                canvas.drawText(slot.label, slot.rect.centerX(), baseline, textPaint)
+                canvas.drawText(slot.label, slot.rect.centerX(), slot.rect.centerY() - offset, textPaint)
             }
             return
         }
@@ -738,16 +757,14 @@ class KothaKeyCanvasView(
             shiftStateMachine.state == ShiftState.CAPS_LOCK -> "English • CAPS LOCK"
             else -> "English • QWERTY"
         }
-        val baseline = stripCenterY - ((stripTextPaint.descent() + stripTextPaint.ascent()) * 0.5f)
-        canvas.drawText(leftLabel, leftX + (14f * density), baseline, stripTextPaint)
+        canvas.drawText(leftLabel, leftX + (14f * density), stripCenterY - stripBaselineOffset, stripTextPaint)
 
         val rightLabel = when {
             activeRaw != null -> activeRaw
             isSensitiveField -> "No Learning"
             else -> "0% Internet"
         }
-        val rightBaseline = stripCenterY - ((stripSubTextPaint.descent() + stripSubTextPaint.ascent()) * 0.5f)
-        canvas.drawText(rightLabel, rightX, rightBaseline, stripSubTextPaint)
+        canvas.drawText(rightLabel, rightX, stripCenterY - stripSubBaselineOffset, stripSubTextPaint)
     }
 
     private fun drawKeyLabel(canvas: Canvas, key: ComputedKey, uppercase: Boolean) {
@@ -761,16 +778,32 @@ class KothaKeyCanvasView(
             else -> key.spec.effectiveLabel(uppercase)
         }
 
-        val textPaint = when {
-            key.spec.type == KeyType.ENTER -> accentTextPaint
-            key.spec.type == KeyType.SHIFT && shiftStateMachine.state == ShiftState.CAPS_LOCK -> accentTextPaint
-            key.spec.type == KeyType.LANGUAGE_SWITCH && inputMode == InputMode.BANGLA_PHONETIC -> accentLabelTextPaint
-            key.spec.isSpecialAppearance || key.spec.type == KeyType.SPACE -> specialTextPaint
-            else -> primaryTextPaint
+        val textPaint: Paint
+        val baselineOffset: Float
+        when {
+            key.spec.type == KeyType.ENTER -> {
+                textPaint = accentTextPaint
+                baselineOffset = accentBaselineOffset
+            }
+            key.spec.type == KeyType.SHIFT && shiftStateMachine.state == ShiftState.CAPS_LOCK -> {
+                textPaint = accentTextPaint
+                baselineOffset = accentBaselineOffset
+            }
+            key.spec.type == KeyType.LANGUAGE_SWITCH && inputMode == InputMode.BANGLA_PHONETIC -> {
+                textPaint = accentLabelTextPaint
+                baselineOffset = accentLabelBaselineOffset
+            }
+            key.spec.isSpecialAppearance || key.spec.type == KeyType.SPACE -> {
+                textPaint = specialTextPaint
+                baselineOffset = specialBaselineOffset
+            }
+            else -> {
+                textPaint = primaryTextPaint
+                baselineOffset = primaryBaselineOffset
+            }
         }
 
-        val baseline = key.centerY - ((textPaint.descent() + textPaint.ascent()) * 0.5f)
-        canvas.drawText(label, key.centerX, baseline, textPaint)
+        canvas.drawText(label, key.centerX, key.centerY - baselineOffset, textPaint)
 
         val hint = key.spec.effectiveHint(uppercase)
         if (!hint.isNullOrEmpty()) {
