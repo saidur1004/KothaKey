@@ -23,9 +23,12 @@ private val Context.kothaKeyPrefsDataStore: DataStore<Preferences> by preference
 
 /**
  * Offline-only Preferences DataStore repository with a synchronous @Volatile snapshot
- * cache for zero-latency reads inside InputMethodService.
+ * cache for zero-latency reads inside InputMethodService, strictly gated behind Direct Boot unlock.
  */
-class KeyboardPreferencesRepository(private val appContext: Context) {
+class KeyboardPreferencesRepository(
+    private val appContext: Context,
+    private val isUserUnlockedProvider: () -> Boolean = { DirectBootStorageHelper.isUserUnlocked(appContext) },
+) {
 
     @Volatile
     var currentSnapshot: KeyboardConfig = KeyboardConfig()
@@ -41,13 +44,17 @@ class KeyboardPreferencesRepository(private val appContext: Context) {
         val HAPTIC_DURATION_MS = intPreferencesKey("haptic_duration_ms")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val AUTO_CAPITALIZE = booleanPreferencesKey("auto_capitalize")
+        val DOUBLE_SPACE_PUNCT = booleanPreferencesKey("double_space_punct")
         val CLIPBOARD_ENABLED = booleanPreferencesKey("clipboard_enabled")
+        val CLIPBOARD_OTP_SKIP = booleanPreferencesKey("clipboard_otp_skip")
+        val CLIPBOARD_EXPIRE_HOURS = intPreferencesKey("clipboard_expire_hours")
         val BENGALI_DIGITS = booleanPreferencesKey("bengali_digits_default")
+        val DEFAULT_VOICE_LOCALE = stringPreferencesKey("default_voice_locale")
     }
 
     val configFlow: Flow<KeyboardConfig>
         get() {
-            if (!DirectBootStorageHelper.isUserUnlocked(appContext)) {
+            if (!isUserUnlockedProvider()) {
                 return flowOf(KeyboardConfig())
             }
             return appContext.kothaKeyPrefsDataStore.data
@@ -63,7 +70,7 @@ class KeyboardPreferencesRepository(private val appContext: Context) {
         }
 
     suspend fun setTheme(themeId: KothaKeyThemeId) {
-        if (!DirectBootStorageHelper.isUserUnlocked(appContext)) return
+        if (!isUserUnlockedProvider()) return
         appContext.kothaKeyPrefsDataStore.edit { prefs ->
             prefs[Keys.THEME_ID] = themeId.name
         }
@@ -71,7 +78,7 @@ class KeyboardPreferencesRepository(private val appContext: Context) {
     }
 
     suspend fun updateConfig(transform: (KeyboardConfig) -> KeyboardConfig) {
-        if (!DirectBootStorageHelper.isUserUnlocked(appContext)) return
+        if (!isUserUnlockedProvider()) return
         appContext.kothaKeyPrefsDataStore.edit { prefs ->
             val updated = transform(prefs.toKeyboardConfig()).normalized()
             prefs[Keys.THEME_ID] = updated.themeId.name
@@ -83,8 +90,12 @@ class KeyboardPreferencesRepository(private val appContext: Context) {
             prefs[Keys.HAPTIC_DURATION_MS] = updated.hapticDurationMs
             prefs[Keys.SOUND_ENABLED] = updated.soundEnabled
             prefs[Keys.AUTO_CAPITALIZE] = updated.autoCapitalize
+            prefs[Keys.DOUBLE_SPACE_PUNCT] = updated.doubleSpacePunctuation
             prefs[Keys.CLIPBOARD_ENABLED] = updated.clipboardHistoryEnabled
+            prefs[Keys.CLIPBOARD_OTP_SKIP] = updated.clipboardOtpHeuristicSkip
+            prefs[Keys.CLIPBOARD_EXPIRE_HOURS] = updated.clipboardAutoExpireHours
             prefs[Keys.BENGALI_DIGITS] = updated.bengaliDigitsByDefault
+            prefs[Keys.DEFAULT_VOICE_LOCALE] = updated.defaultVoiceLocale
             currentSnapshot = updated
         }
     }
@@ -107,8 +118,12 @@ class KeyboardPreferencesRepository(private val appContext: Context) {
             hapticDurationMs = this[Keys.HAPTIC_DURATION_MS] ?: 18,
             soundEnabled = this[Keys.SOUND_ENABLED] ?: false,
             autoCapitalize = this[Keys.AUTO_CAPITALIZE] ?: true,
+            doubleSpacePunctuation = this[Keys.DOUBLE_SPACE_PUNCT] ?: true,
             clipboardHistoryEnabled = this[Keys.CLIPBOARD_ENABLED] ?: true,
+            clipboardOtpHeuristicSkip = this[Keys.CLIPBOARD_OTP_SKIP] ?: true,
+            clipboardAutoExpireHours = this[Keys.CLIPBOARD_EXPIRE_HOURS] ?: 24,
             bengaliDigitsByDefault = this[Keys.BENGALI_DIGITS] ?: false,
+            defaultVoiceLocale = this[Keys.DEFAULT_VOICE_LOCALE] ?: "bn-BD",
         ).normalized()
     }
 }

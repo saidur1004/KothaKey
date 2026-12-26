@@ -28,25 +28,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.TimeZone
 
 /**
- * KothaKey core InputMethodService (Phase 3: Smart Offline Bangla/English Engine).
- *
- * Capabilities:
- * - Clean-room Avro Bangla phonetic + Casual-Roman skeleton suggestions + Ambiguity ranking
- * - Zero-Regret Instant Word Toggle (Bangla <-> raw English chip)
- * - Adaptive Personal Spelling Memory (Room, Direct-Boot & Incognito safe)
- * - Offline Bigram next-word prediction
- * - URL / Email / @mention Auto-English Guard per token
- * - Inline Pure-Kotlin Calculator (=250*4+100 -> 1100 / ১১০০) & Offline Date chip
- * - Smart Punctuation (double-space -> । / ., auto-trim pre-punctuation space) & Transient Undo chip
+ * KothaKey core InputMethodService (Phase 3 Hardened Baseline).
  */
 class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.KeyboardActionListener {
-
-    private data class UndoAction(
-        val insertedLength: Int,
-        val restoreText: String,
-    )
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var preferencesRepository: KeyboardPreferencesRepository
@@ -62,10 +49,11 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
     private val rawWordBuffer = StringBuilder()
     private var lastDisplayedComposing: String = ""
     private var lastCommittedWord: String = ""
+    private var lastCommittedWasEnglishOrUrl: Boolean = false
     private var lastAutoInsertedSpace: Boolean = false
     private var lastSpaceTapEpochMs: Long = 0L
     private var canDoubleSpaceConvert: Boolean = false
-    private var pendingUndo: UndoAction? = null
+    private val undoTracker = UndoStateTracker(ttlMs = 9_000L)
 
     private var isCollectingStores: Boolean = false
     private var userUnlockReceiver: BroadcastReceiver? = null
@@ -168,12 +156,14 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
 
     override fun onFinishInputView(finishingInput: Boolean) {
         finishComposingIfActive(recordLearning = false)
+        undoTracker.clear()
         keyboardView?.cancelAllActiveInput()
         super.onFinishInputView(finishingInput)
     }
 
     override fun onWindowHidden() {
         finishComposingIfActive(recordLearning = false)
+        undoTracker.clear()
         keyboardView?.cancelAllActiveInput()
         super.onWindowHidden()
     }
@@ -195,6 +185,12 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
             candidatesEnd,
         )
         safeInputConnection.onSelectionUpdated(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+
+        val nowMs = SystemClock.uptimeMillis()
+        val cursorChanged = newSelStart != oldSelStart || newSelEnd != oldSelEnd
+        if (undoTracker.onSelectionUpdated(nowMs, cursorMovedExternally = cursorChanged) && rawWordBuffer.isEmpty()) {
+            showIdleStripWithUndoAndBigrams()
+        }
 
         if (expectingComposingSelectionCallback) {
             expectingComposingSelectionCallback = false
@@ -225,18 +221,16 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
     override fun onCommitText(text: String) {
         if (text.isEmpty()) return
 
-        // Sensitive / Password / Email / URI fields: strict pass-through, zero composing, zero suggestions
         if (currentPolicy.isSensitiveField || currentPolicy.disableComposing) {
             safeInputConnection.commitText(text, 1)
             return
         }
 
-        // Clear any stale undo chip once user types a regular character
         if (text != " ") {
-            pendingUndo = null
+            undoTracker.clear()
         }
 
-        // 1. Check if character continues/starts an inline expression (=250*4+100), URL/Email/@mention, or composing word
+        // 1. Check if character continues/starts an inline expression, URL/Email/@mention/#hashtag, or word
         if (text.length == 1 && shouldComposeChar(text[0])) {
             lastAutoInsertedSpace = false
             canDoubleSpaceConvert = false
@@ -245,19 +239,32 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
             return
         }
 
-        // 2. Smart Space Handling (including Double-Space -> । / .)
+        // 2. Smart Space Handling (Double-Space -> । / . with toggle & language awareness)
         if (text == " ") {
             val nowMs = SystemClock.uptimeMillis()
+            val config = preferencesRepository.currentSnapshot
             if (rawWordBuffer.isEmpty() &&
                 canDoubleSpaceConvert &&
                 (nowMs - lastSpaceTapEpochMs) in 40L..450L
             ) {
-                val punct = if (activeInputMode == InputMode.BANGLA_PHONETIC) "। " else ". "
-                if (safeInputConnection.deleteExactCharsBeforeCursor(1)) {
+                val punct = SmartTokenGuard.resolveDoubleSpacePunctuation(
+                    enabled = config.doubleSpacePunctuation,
+                    isSensitiveOrNumericOrUrlField = currentPolicy.isSensitiveField || currentPolicy.isNumericOrUrlField,
+                    activeMode = activeInputMode,
+                    lastCommittedToken = lastCommittedWord,
+                    lastTokenWasEnglishOrUrlOrDigit = lastCommittedWasEnglishOrUrl,
+                )
+                if (punct != null && safeInputConnection.deleteExactCharsBeforeCursor(1)) {
+                    undoTracker.recordUndo(
+                        insertedLength = punct.length,
+                        restoreText = "  ",
+                        nowMs = nowMs,
+                        selfEditCallbacks = 2,
+                    )
                     safeInputConnection.commitText(punct, 1)
                     canDoubleSpaceConvert = false
                     lastAutoInsertedSpace = false
-                    pendingUndo = UndoAction(insertedLength = punct.length, restoreText = "  ")
+                    lastCommittedWord = punct.trim()
                     showIdleStripWithUndoAndBigrams()
                     syncEnglishAutoCapIfApplicable()
                     return
@@ -279,21 +286,29 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
 
         // 3. Smart Punctuation: auto-trim redundant space before , . । ? ! ;
         if (rawWordBuffer.isEmpty() && lastAutoInsertedSpace && SmartTokenGuard.shouldTrimSpaceBefore(text)) {
-            safeInputConnection.deleteExactCharsBeforeCursor(1)
-            safeInputConnection.commitText("$text ", 1)
-            lastAutoInsertedSpace = true
-            canDoubleSpaceConvert = false
-            pendingUndo = UndoAction(insertedLength = text.length + 1, restoreText = " $text")
-            showIdleStripWithUndoAndBigrams()
-            syncEnglishAutoCapIfApplicable()
-            return
+            if (safeInputConnection.deleteExactCharsBeforeCursor(1)) {
+                undoTracker.recordUndo(
+                    insertedLength = text.length + 1,
+                    restoreText = " $text",
+                    nowMs = SystemClock.uptimeMillis(),
+                    selfEditCallbacks = 2,
+                )
+                safeInputConnection.commitText("$text ", 1)
+                lastAutoInsertedSpace = true
+                canDoubleSpaceConvert = false
+                lastCommittedWord = text
+                showIdleStripWithUndoAndBigrams()
+                syncEnglishAutoCapIfApplicable()
+                return
+            }
         }
 
-        // 4. General punctuation / digits / symbols
+        // 4. General punctuation / digits / symbols (e.g., । right after https://kothakey.io)
         finishComposingIfActive(recordLearning = false)
         safeInputConnection.commitText(text, 1)
         lastAutoInsertedSpace = false
         canDoubleSpaceConvert = false
+        lastCommittedWord = text
         keyboardView?.setSuggestions(emptyList())
         syncEnglishAutoCapIfApplicable()
     }
@@ -301,10 +316,10 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
     override fun onSuggestionSelected(item: SuggestionItem) {
         if (currentPolicy.isSensitiveField || currentPolicy.disableComposing) return
 
-        // A. Transient Undo Chip
+        val nowMs = SystemClock.uptimeMillis()
+
         if (item.kind == SuggestionKind.UNDO) {
-            val undo = pendingUndo ?: return
-            pendingUndo = null
+            val undo = undoTracker.consumeIfValid(nowMs) ?: return
             if (safeInputConnection.deleteExactCharsBeforeCursor(undo.insertedLength)) {
                 safeInputConnection.commitText(undo.restoreText, 1)
             }
@@ -314,49 +329,58 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
             return
         }
 
-        // B. Inline Calculator or Date Chip (replaces composing expression without forced trailing space)
         if (item.kind == SuggestionKind.CALCULATOR || item.kind == SuggestionKind.DATE_CHIP) {
             val prevDisplay = lastDisplayedComposing
             rawWordBuffer.setLength(0)
             lastDisplayedComposing = ""
             expectingComposingSelectionCallback = true
+            if (prevDisplay.isNotEmpty()) {
+                undoTracker.recordUndo(
+                    insertedLength = item.text.length,
+                    restoreText = prevDisplay,
+                    nowMs = nowMs,
+                    selfEditCallbacks = 1,
+                )
+            }
             safeInputConnection.commitText(item.text, 1)
             keyboardView?.setComposingPreview(null, null)
             lastAutoInsertedSpace = false
             canDoubleSpaceConvert = false
-            pendingUndo = if (prevDisplay.isNotEmpty()) {
-                UndoAction(insertedLength = item.text.length, restoreText = prevDisplay)
-            } else {
-                null
-            }
+            lastCommittedWord = item.text
+            lastCommittedWasEnglishOrUrl = item.text.all { it.code < 128 }
             showIdleStripWithUndoAndBigrams()
             return
         }
 
-        // C. Bigram Next-Word or Word/Toggle Suggestion Chip
         val previousDisplayed = lastDisplayedComposing
         rawWordBuffer.setLength(0)
         lastDisplayedComposing = ""
 
         val commitPayload = "${item.text} "
         expectingComposingSelectionCallback = true
+        if (previousDisplayed.isNotEmpty() && previousDisplayed != item.text) {
+            undoTracker.recordUndo(
+                insertedLength = commitPayload.length,
+                restoreText = previousDisplayed,
+                nowMs = nowMs,
+                selfEditCallbacks = 1,
+            )
+        } else {
+            undoTracker.clear()
+        }
         safeInputConnection.commitText(commitPayload, 1)
         keyboardView?.setComposingPreview(null, null)
 
         lastCommittedWord = item.text
+        lastCommittedWasEnglishOrUrl = item.isEnglishToggle ||
+            activeInputMode == InputMode.ENGLISH_QWERTY ||
+            SmartTokenGuard.shouldForceRawEnglish(item.text)
         lastAutoInsertedSpace = true
         canDoubleSpaceConvert = true
-        lastSpaceTapEpochMs = SystemClock.uptimeMillis()
+        lastSpaceTapEpochMs = nowMs
 
-        pendingUndo = if (previousDisplayed.isNotEmpty() && previousDisplayed != item.text) {
-            UndoAction(insertedLength = commitPayload.length, restoreText = previousDisplayed)
-        } else {
-            null
-        }
-
-        // Adaptive Personal Spelling Memory (strictly disabled in sensitive/incognito fields)
         if (!currentPolicy.disableLearning) {
-            val langTag = if (item.isEnglishToggle || activeInputMode == InputMode.ENGLISH_QWERTY) "en" else "bn"
+            val langTag = if (lastCommittedWasEnglishOrUrl) "en" else "bn"
             suggestionEngine.recordSelection(item.text, activeInputMode)
             serviceScope.launch(Dispatchers.IO) {
                 personalDictionaryRepository.recordWordUsage(
@@ -372,7 +396,7 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
     }
 
     override fun onBackspace() {
-        pendingUndo = null
+        undoTracker.clear()
         canDoubleSpaceConvert = false
         lastAutoInsertedSpace = false
 
@@ -397,16 +421,17 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
 
     override fun onEnter(actionType: EnterActionType) {
         finishComposingIfActive(recordLearning = true)
-        pendingUndo = null
+        undoTracker.clear()
         lastAutoInsertedSpace = false
         canDoubleSpaceConvert = false
+        lastCommittedWord = "\n"
         keyboardView?.setSuggestions(emptyList())
         safeInputConnection.performEnterAction(actionType)
     }
 
     override fun onMoveCursor(steps: Int) {
         finishComposingIfActive(recordLearning = false)
-        pendingUndo = null
+        undoTracker.clear()
         lastAutoInsertedSpace = false
         canDoubleSpaceConvert = false
         keyboardView?.setSuggestions(emptyList())
@@ -420,7 +445,7 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
         }
 
         finishComposingIfActive(recordLearning = false)
-        pendingUndo = null
+        undoTracker.clear()
         lastCommittedWord = ""
         activeInputMode = if (activeInputMode == InputMode.BANGLA_PHONETIC) {
             InputMode.ENGLISH_QWERTY
@@ -435,32 +460,38 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
     private fun shouldComposeChar(ch: Char): Boolean {
         val currentRaw = rawWordBuffer.toString()
 
-        // Inline calculator trigger & continuation: =250*4+100
+        // Inline calculator trigger & continuation: =250*4+100 or =২৫০*৪+১০০
         if (currentRaw.isEmpty() && ch == '=') return true
         if (currentRaw.startsWith("=")) {
-            return ch in '0'..'9' || ch == '.' || ch == '+' || ch == '-' ||
-                ch == '*' || ch == '/' || ch == '%' || ch == '(' || ch == ')' ||
-                ch == '×' || ch == '÷'
+            return ch in '0'..'9' || ch in '\u09E6'..'\u09EF' || ch == '.' ||
+                ch == '+' || ch == '-' || ch == '*' || ch == '/' || ch == '%' ||
+                ch == '(' || ch == ')' || ch == '×' || ch == '÷'
         }
 
-        // URL / Email / @mention trigger & continuation
-        if (currentRaw.isEmpty() && ch == '@') return true
+        // URL / Email / @mention / #hashtag / IP / localhost trigger & continuation
+        if (currentRaw.isEmpty() && (ch == '@' || ch == '#')) return true
         if (currentRaw.isNotEmpty() &&
             (SmartTokenGuard.shouldForceRawEnglish(currentRaw) ||
                 currentRaw.equals("http", ignoreCase = true) ||
                 currentRaw.equals("https", ignoreCase = true) ||
                 currentRaw.equals("www", ignoreCase = true) ||
+                currentRaw.equals("localhost", ignoreCase = true) ||
                 currentRaw.contains('@') ||
-                currentRaw.contains("://"))
+                currentRaw.contains("://") ||
+                currentRaw.startsWith("#") ||
+                currentRaw.contains('.'))
         ) {
             return ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' ||
                 ch == '.' || ch == ':' || ch == '/' || ch == '@' ||
                 ch == '-' || ch == '_' || ch == '?' || ch == '=' || ch == '&'
         }
-        // Allow '@' mid-word to convert composing token into an email address cleanly
-        if (currentRaw.isNotEmpty() && ch == '@') return true
+        if (currentRaw.isNotEmpty() && (ch == '@' || ch == '.' || ch == '/')) {
+            // Allow '.' / '@' mid-word for domains (example.com), file.pdf, and emails (a.b@c.com)
+            if (ch == '@' || (ch == '.' && currentRaw.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' || it == '.' })) {
+                return true
+            }
+        }
 
-        // Standard Bangla phonetic or English word character
         return when (activeInputMode) {
             InputMode.BANGLA_PHONETIC -> {
                 if (ch == ':' && currentRaw.isEmpty()) return false
@@ -506,13 +537,18 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
         safeInputConnection.finishComposingText()
         keyboardView?.setComposingPreview(null, null)
 
+        val isRawEnglish = raw.startsWith("=") ||
+            SmartTokenGuard.shouldForceRawEnglish(raw) ||
+            activeInputMode == InputMode.ENGLISH_QWERTY
+        lastCommittedWasEnglishOrUrl = isRawEnglish
+
         if (recordLearning &&
             committed.length >= 2 &&
             !currentPolicy.disableLearning &&
             !raw.startsWith("=") &&
             !SmartTokenGuard.shouldForceRawEnglish(raw)
         ) {
-            val langTag = if (activeInputMode == InputMode.ENGLISH_QWERTY) "en" else "bn"
+            val langTag = if (isRawEnglish) "en" else "bn"
             suggestionEngine.recordSelection(committed, activeInputMode)
             serviceScope.launch(Dispatchers.IO) {
                 personalDictionaryRepository.recordWordUsage(
@@ -531,7 +567,7 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
             return
         }
         val items = mutableListOf<SuggestionItem>()
-        if (pendingUndo != null) {
+        if (undoTracker.hasValidUndo(SystemClock.uptimeMillis())) {
             items += SuggestionItem(text = "Undo", score = 9999, kind = SuggestionKind.UNDO)
         }
         val bigramLimit = (3 - items.size).coerceAtLeast(0)
@@ -552,10 +588,12 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
 
     private fun currentLocalDateSnapshot(): LocalDateSnapshot {
         val cal = Calendar.getInstance()
+        val offsetMinutes = TimeZone.getDefault().getOffset(cal.timeInMillis) / 60_000
         return LocalDateSnapshot(
             year = cal.get(Calendar.YEAR),
             month = cal.get(Calendar.MONTH) + 1,
             dayOfMonth = cal.get(Calendar.DAY_OF_MONTH),
+            timezoneOffsetMinutes = offsetMinutes,
         )
     }
 
@@ -563,9 +601,10 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
         rawWordBuffer.setLength(0)
         lastDisplayedComposing = ""
         lastCommittedWord = ""
+        lastCommittedWasEnglishOrUrl = false
         lastAutoInsertedSpace = false
         canDoubleSpaceConvert = false
-        pendingUndo = null
+        undoTracker.clear()
     }
 
     private fun applyConfig(config: KeyboardConfig) {
@@ -574,6 +613,7 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
 
     override fun onDestroy() {
         finishComposingIfActive(recordLearning = false)
+        undoTracker.clear()
         keyboardView?.cancelAllActiveInput()
         unregisterUserUnlockReceiver()
         serviceScope.cancel()

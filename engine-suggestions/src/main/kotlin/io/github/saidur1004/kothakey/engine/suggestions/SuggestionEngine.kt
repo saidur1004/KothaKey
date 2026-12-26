@@ -242,14 +242,22 @@ class KothaKeySuggestionEngine : SuggestionEngine {
             }
         }
 
-        // E. Offline Date Chip for "aj" / "আজ"
-        val dateChip = if (today != null && (lower == "aj" || lower == "ajke" || exactBangla == "আজ")) {
-            SuggestionItem(
-                text = OfflineDateChipFormatter.formatBangla(today),
-                score = 1800,
-                kind = SuggestionKind.DATE_CHIP,
-                badgeLabel = "📅",
-            )
+        // E. Offline Date Chip for today / yesterday / tomorrow (আজ / গতকাল / আগামীকাল)
+        val dateChip = if (today != null) {
+            val targetDate = when {
+                lower == "aj" || lower == "ajke" || exactBangla == "আজ" -> today
+                lower == "gotokal" || exactBangla == "গতকাল" -> today.addDays(-1)
+                lower == "agamikal" || exactBangla == "আগামীকাল" -> today.addDays(1)
+                else -> null
+            }
+            targetDate?.let {
+                SuggestionItem(
+                    text = OfflineDateChipFormatter.formatBangla(it),
+                    score = 1800,
+                    kind = SuggestionKind.DATE_CHIP,
+                    badgeLabel = "📅",
+                )
+            }
         } else {
             null
         }
@@ -336,14 +344,22 @@ class KothaKeySuggestionEngine : SuggestionEngine {
             ranked.add(0, SuggestionItem(rawQuery, 1900))
         }
 
-        // 2. Offline Date chip for "today"
-        val dateChip = if (today != null && lower == "today") {
-            SuggestionItem(
-                text = OfflineDateChipFormatter.formatEnglish(today),
-                score = 2100,
-                kind = SuggestionKind.DATE_CHIP,
-                badgeLabel = "📅",
-            )
+        // 2. Offline Date chip for today / yesterday / tomorrow
+        val dateChip = if (today != null) {
+            val targetDate = when (lower) {
+                "today" -> today
+                "yesterday" -> today.addDays(-1)
+                "tomorrow" -> today.addDays(1)
+                else -> null
+            }
+            targetDate?.let {
+                SuggestionItem(
+                    text = OfflineDateChipFormatter.formatEnglish(it),
+                    score = 2100,
+                    kind = SuggestionKind.DATE_CHIP,
+                    badgeLabel = "📅",
+                )
+            }
         } else {
             null
         }

@@ -1,19 +1,61 @@
 package io.github.saidur1004.kothakey.engine.suggestions
 
 import io.github.saidur1004.kothakey.engine.phonetic.BanglaUnicodeNormalizer
+import io.github.saidur1004.kothakey.engine.phonetic.InputMode
+import kotlin.math.abs
+import kotlin.math.round
 
 /**
  * 100% Pure Kotlin (KMP commonMain-clean) Inline Utilities & Guards:
- * 1. SmartTokenGuard: URL / Email / @mention auto-English detection.
- * 2. InlineCalculator: Deterministic recursive-descent arithmetic evaluator (=250*4+100 -> 1100 / ১১০০).
- * 3. OfflineDateChipFormatter: Zero-java.time date formatter using injected LocalDateSnapshot.
- * 4. SmartPunctuationPolicy: Double-space Dari/Period & redundant pre-punctuation space handling.
+ * 1. SmartTokenGuard: URL / Email / IP / localhost / #hashtag / file.ext / 10:30 Auto-English detection
+ *    + Double-Space smart punctuation policy.
+ * 2. InlineCalculator: Deterministic recursive-descent arithmetic evaluator supporting
+ *    parentheses, %, Bengali digit input (=২৫০*৪+১০০ -> ১১০০/1100), accurate decimal formatting
+ *    (=0.1+0.2 -> 0.3), divide-by-zero/overflow/incomplete guards & length cap.
+ * 3. OfflineDateChipFormatter: Zero-java.time calendar arithmetic (today/yesterday/tomorrow + leap years).
  */
 data class LocalDateSnapshot(
     val year: Int,
     val month: Int, // 1..12
     val dayOfMonth: Int, // 1..31
-)
+    val timezoneOffsetMinutes: Int = 360, // default UTC+6 (Bangladesh Standard Time)
+) {
+    fun addDays(delta: Int): LocalDateSnapshot {
+        var y = year
+        var m = month.coerceIn(1, 12)
+        var d = dayOfMonth + delta
+
+        while (d > daysInMonth(y, m)) {
+            d -= daysInMonth(y, m)
+            m++
+            if (m > 12) {
+                m = 1
+                y++
+            }
+        }
+        while (d < 1) {
+            m--
+            if (m < 1) {
+                m = 12
+                y--
+            }
+            d += daysInMonth(y, m)
+        }
+        return copy(year = y, month = m, dayOfMonth = d)
+    }
+
+    companion object {
+        fun isLeapYear(year: Int): Boolean =
+            (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+
+        fun daysInMonth(year: Int, month: Int): Int = when (month) {
+            1, 3, 5, 7, 8, 10, 12 -> 31
+            4, 6, 9, 11 -> 30
+            2 -> if (isLeapYear(year)) 29 else 28
+            else -> 30
+        }
+    }
+}
 
 object SmartTokenGuard {
 
@@ -21,32 +63,59 @@ object SmartTokenGuard {
         ".com", ".org", ".net", ".io", ".bd", ".gov", ".edu", ".co", ".dev", ".app", ".ai", ".xyz",
     )
 
+    private val commonFileExtensions = listOf(
+        ".pdf", ".apk", ".aab", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg",
+        ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".zip", ".rar", ".tar",
+        ".json", ".xml", ".yaml", ".yml", ".kt", ".java", ".py", ".js", ".ts", ".md", ".txt", ".csv",
+    )
+
     /**
-     * Returns true when [rawToken] looks like a URL, domain, email address, or @handle
-     * so Bangla phonetic transliteration should suspend cleanly for that token only.
+     * Returns true when [rawToken] looks like a URL, domain/path, email, @mention, #hashtag,
+     * localhost:port, IPv4 address, file.ext, or numeric clock time (10:30).
      */
     fun shouldForceRawEnglish(rawToken: String): Boolean {
-        if (rawToken.length < 2) return false
-        val lower = rawToken.lowercase()
+        val cleaned = rawToken.trimEnd('।', '.', ',', '?', '!', ';', ')')
+        if (cleaned.length < 2) return false
+        val lower = cleaned.lowercase()
 
+        // 1. Explicit URL prefixes
         if (lower.startsWith("http://") ||
             lower.startsWith("https://") ||
             lower.startsWith("www.") ||
-            lower.startsWith("ftp://")
+            lower.startsWith("ftp://") ||
+            lower.startsWith("localhost:") ||
+            lower == "localhost"
         ) {
             return true
         }
 
-        // Email address or @mention handle
-        if (lower.startsWith("@") && lower.length >= 2) return true
+        // 2. @mention, #hashtag, or email address (a.b@c.com)
+        if ((lower.startsWith("@") || lower.startsWith("#")) && lower.length >= 2) return true
         val atIdx = lower.indexOf('@')
         if (atIdx > 0 && atIdx < lower.length - 1) return true
 
-        // Domain suffix like example.com or google.com.bd
-        val dotIdx = lower.lastIndexOf('.')
-        if (dotIdx > 0 && dotIdx < lower.length - 1) {
+        // 3. Numeric clock/ratio time like 10:30
+        if (isClockTime(lower)) return true
+
+        // 4. IPv4 or IPv4:port (e.g. 192.168.1.1 or 127.0.0.1:8080)
+        if (isIpv4Like(lower)) return true
+
+        // 5. Domain with optional path (e.g. example.com, example.com/path/to/page, kothakey.io)
+        val slashIdx = lower.indexOf('/')
+        val hostPart = if (slashIdx > 0) lower.substring(0, slashIdx) else lower
+        val dotIdx = hostPart.lastIndexOf('.')
+        if (dotIdx > 0 && dotIdx < hostPart.length - 1) {
             for (tld in commonTlds) {
-                if (lower.endsWith(tld) && lower.length > tld.length) {
+                if (hostPart.endsWith(tld) && hostPart.length > tld.length) {
+                    return true
+                }
+            }
+        }
+
+        // 6. Common file names (file.pdf, report.docx, build.gradle.kts)
+        if (slashIdx < 0 && dotIdx > 0 && dotIdx < lower.length - 1) {
+            for (ext in commonFileExtensions) {
+                if (lower.endsWith(ext) && lower.length > ext.length) {
                     return true
                 }
             }
@@ -55,16 +124,69 @@ object SmartTokenGuard {
         return false
     }
 
-    /**
-     * Returns true for punctuation marks that should auto-trim a preceding auto-inserted space.
-     */
+    private fun isClockTime(s: String): Boolean {
+        val colon = s.indexOf(':')
+        if (colon <= 0 || colon >= s.length - 1) return false
+        val left = s.substring(0, colon)
+        val right = s.substring(colon + 1)
+        return left.length in 1..2 &&
+            right.length in 1..2 &&
+            left.all { it in '0'..'9' } &&
+            right.all { it in '0'..'9' }
+    }
+
+    private fun isIpv4Like(s: String): Boolean {
+        val host = s.substringBefore(':')
+        val parts = host.split('.')
+        if (parts.size != 4) return false
+        return parts.all { part ->
+            part.length in 1..3 && part.all { it in '0'..'9' } && (part.toIntOrNull() ?: 999) <= 255
+        }
+    }
+
     fun shouldTrimSpaceBefore(punct: String): Boolean =
         punct == "," || punct == "." || punct == "।" || punct == "?" || punct == "!" || punct == ";"
+
+    /**
+     * Resolves double-space smart punctuation strictly and safely:
+     * - Returns null if disabled, in sensitive/URL/numeric fields, at line start, after newline,
+     *   or right after existing punctuation.
+     * - Returns ". " if the preceding token was English/URL/digit (even in Bangla mode via Instant Toggle).
+     * - Returns "। " for normal Bangla words.
+     */
+    fun resolveDoubleSpacePunctuation(
+        enabled: Boolean,
+        isSensitiveOrNumericOrUrlField: Boolean,
+        activeMode: InputMode,
+        lastCommittedToken: String,
+        lastTokenWasEnglishOrUrlOrDigit: Boolean,
+    ): String? {
+        if (!enabled || isSensitiveOrNumericOrUrlField) return null
+        val trimmed = lastCommittedToken.trim()
+        if (trimmed.isEmpty()) return null
+        val lastChar = trimmed.last()
+        if (lastChar == '\n' || lastChar == '.' || lastChar == '।' ||
+            lastChar == ',' || lastChar == '?' || lastChar == '!' ||
+            lastChar == ':' || lastChar == ';'
+        ) {
+            return null
+        }
+        if (lastTokenWasEnglishOrUrlOrDigit ||
+            shouldForceRawEnglish(trimmed) ||
+            trimmed.all { it in '0'..'9' || it == '.' || it == ',' } ||
+            activeMode == InputMode.ENGLISH_QWERTY
+        ) {
+            return ". "
+        }
+        return "। "
+    }
 }
 
 object InlineCalculator {
 
     private const val BENGALI_ZERO_CODE = 0x09E6
+    private const val MAX_EXPRESSION_LENGTH = 64
+    private const val MAX_MAGNITUDE = 1e14
 
     data class CalcResult(
         val asciiFormatted: String,
@@ -72,34 +194,63 @@ object InlineCalculator {
     )
 
     /**
-     * Evaluates an inline expression starting with '=' (e.g. "=250*4+100", "=(120+80)/4").
-     * Returns null if incomplete, trivial (no operator), or invalid (e.g., division by zero).
+     * Evaluates an inline expression starting with '=' (supports ASCII & Bengali digits,
+     * parentheses, +, -, *, /, %, unary minus, and clean decimal rounding without 0.30000000000000004).
      */
     fun evaluateIfExpression(rawInput: String): CalcResult? {
-        if (!rawInput.startsWith("=") || rawInput.length < 4) return null
-        val expr = rawInput.substring(1).replace(" ", "")
-        if (expr.isEmpty()) return null
+        if (!rawInput.startsWith("=") || rawInput.length < 4 || rawInput.length > MAX_EXPRESSION_LENGTH) {
+            return null
+        }
+        val normalized = normalizeDigitsToAscii(rawInput.substring(1)).replace(" ", "")
+        if (normalized.isEmpty()) return null
 
         // Require at least one binary operator so "=123" doesn't spam suggestions
-        var hasOperator = false
-        for (i in 1 until expr.length) {
-            val c = expr[i]
-            if (c == '+' || c == '-' || c == '*' || c == '/' || c == '%' || c == '×' || c == '÷') {
-                hasOperator = true
+        var hasBinaryOperator = false
+        for (i in 1 until normalized.length) {
+            val c = normalized[i]
+            val prev = normalized[i - 1]
+            if ((c == '+' || c == '-' || c == '*' || c == '/' || c == '%' || c == '×' || c == '÷') &&
+                (prev in '0'..'9' || prev == ')')
+            ) {
+                hasBinaryOperator = true
                 break
             }
         }
-        if (!hasOperator) return null
+        if (!hasBinaryOperator) return null
 
-        val parser = Parser(expr)
+        // Reject adjacent binary operators like "2++2", "2**2", "2*/3"
+        for (i in 1 until normalized.length) {
+            val c = normalized[i]
+            val prev = normalized[i - 1]
+            val isOpC = c == '+' || c == '*' || c == '/' || c == '%' || c == '×' || c == '÷'
+            val isOpPrev = prev == '+' || prev == '-' || prev == '*' || prev == '/' || prev == '%' || prev == '×' || prev == '÷'
+            if (isOpC && isOpPrev) return null
+            if (c == '-' && (prev == '+' || prev == '-')) return null
+        }
+
+        val parser = Parser(normalized)
         val value = parser.parseExpression() ?: return null
-        if (!parser.isAtEnd() || value.isNaN() || value.isInfinite()) return null
+        if (!parser.isAtEnd() || value.isNaN() || value.isInfinite() || abs(value) > MAX_MAGNITUDE) {
+            return null
+        }
 
         val formatted = formatNumber(value)
         return CalcResult(
             asciiFormatted = formatted,
             bengaliFormatted = toBengaliDigits(formatted),
         )
+    }
+
+    fun normalizeDigitsToAscii(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            if (ch in '\u09E6'..'\u09EF') {
+                sb.append(('0'.code + (ch.code - BENGALI_ZERO_CODE)).toChar())
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
     }
 
     fun toBengaliDigits(ascii: String): String {
@@ -114,21 +265,24 @@ object InlineCalculator {
         return sb.toString()
     }
 
-    private fun formatNumber(value: Double): String {
-        val roundedLong = value.toLong()
-        if (kotlin.math.abs(value - roundedLong.toDouble()) < 1e-9 &&
-            kotlin.math.abs(value) < 1e15
-        ) {
+    /**
+     * Pure-Kotlin deterministic decimal formatter eliminating IEEE-754 noise like 0.30000000000000004.
+     */
+    private fun formatNumber(rawValue: Double): String {
+        val value = if (abs(rawValue) < 1e-12) 0.0 else rawValue
+        val roundedLong = round(value).toLong()
+        if (abs(value - roundedLong.toDouble()) < 1e-9 && abs(value) < 1e14) {
             return roundedLong.toString()
         }
-        // Round to max 4 decimal places without JVM String.format
-        val scaled = kotlin.math.round(value * 10000.0) / 10000.0
-        val raw = scaled.toString()
-        return if (raw.contains('.')) {
-            raw.trimEnd('0').trimEnd('.')
-        } else {
-            raw
-        }
+        val sign = if (value < 0) "-" else ""
+        val absVal = abs(value)
+        val scale = 1_000_000L // 6 decimal precision eliminates 0.1+0.2 floating artifacts
+        val scaled = round(absVal * scale).toLong()
+        val intPart = scaled / scale
+        val fracPart = scaled % scale
+        if (fracPart == 0L) return "$sign$intPart"
+        val fracStr = fracPart.toString().padStart(6, '0').trimEnd('0')
+        return "$sign$intPart.$fracStr"
     }
 
     private class Parser(private val s: String) {
@@ -161,11 +315,11 @@ object InlineCalculator {
                     left = when (op) {
                         '*', '×' -> left * right
                         '/', '÷' -> {
-                            if (kotlin.math.abs(right) < 1e-12) return null
+                            if (abs(right) < 1e-12) return null
                             left / right
                         }
                         '%' -> {
-                            if (kotlin.math.abs(right) < 1e-12) return null
+                            if (abs(right) < 1e-12) return null
                             left % right
                         }
                         else -> return null
@@ -179,10 +333,6 @@ object InlineCalculator {
 
         private fun parseFactor(): Double? {
             if (pos >= s.length) return null
-            if (s[pos] == '+') {
-                pos++
-                return parseFactor()
-            }
             if (s[pos] == '-') {
                 pos++
                 return parseFactor()?.let { -it }
@@ -212,7 +362,9 @@ object InlineCalculator {
                 }
             }
             if (pos == start) return null
-            return s.substring(start, pos).toDoubleOrNull()
+            val token = s.substring(start, pos)
+            if (token == ".") return null
+            return token.toDoubleOrNull()
         }
     }
 }

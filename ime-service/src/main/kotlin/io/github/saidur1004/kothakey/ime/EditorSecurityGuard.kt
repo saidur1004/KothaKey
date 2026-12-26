@@ -14,6 +14,7 @@ data class EditorPolicy(
     val disableClipboardHistory: Boolean,
     val forceEnglishAscii: Boolean,
     val disableComposing: Boolean,
+    val isNumericOrUrlField: Boolean = false,
 )
 
 object EditorSecurityGuard {
@@ -26,6 +27,7 @@ object EditorSecurityGuard {
                 disableClipboardHistory = false,
                 forceEnglishAscii = false,
                 disableComposing = false,
+                isNumericOrUrlField = false,
             )
         }
         return evaluateFlags(editorInfo.inputType, editorInfo.imeOptions)
@@ -55,14 +57,19 @@ object EditorSecurityGuard {
                 variation == InputType.TYPE_TEXT_VARIATION_URI
             )
 
+        val isNumericClass = inputClass == InputType.TYPE_CLASS_NUMBER ||
+            inputClass == InputType.TYPE_CLASS_PHONE ||
+            inputClass == InputType.TYPE_CLASS_DATETIME
+
         val isSensitive = isPassword || isNoPersonalizedLearning
 
         return EditorPolicy(
             isSensitiveField = isSensitive,
             disableLearning = isSensitive || isAsciiPreferred,
             disableClipboardHistory = isPassword || isNoPersonalizedLearning,
-            forceEnglishAscii = isPassword || isAsciiPreferred,
-            disableComposing = isPassword || isAsciiPreferred,
+            forceEnglishAscii = isPassword || isAsciiPreferred || isNumericClass,
+            disableComposing = isPassword || isAsciiPreferred || isNumericClass,
+            isNumericOrUrlField = isNumericClass || isAsciiPreferred,
         )
     }
 }

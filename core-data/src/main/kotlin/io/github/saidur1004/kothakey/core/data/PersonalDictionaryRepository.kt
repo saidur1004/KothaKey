@@ -13,14 +13,17 @@ import kotlinx.coroutines.flow.map
  * Maintains a @Volatile in-memory map snapshot so IME suggestion ranking never blocks
  * on SQLite reads, and skips all DB reads/writes before Direct Boot unlock.
  */
-class PersonalDictionaryRepository(private val appContext: Context) {
+class PersonalDictionaryRepository(
+    private val appContext: Context,
+    private val isUserUnlockedProvider: () -> Boolean = { DirectBootStorageHelper.isUserUnlocked(appContext) },
+) {
 
     @Volatile
     var currentBoostSnapshot: Map<String, Int> = emptyMap()
         private set
 
     fun observeLearnedWords(limit: Int = 200): Flow<List<UserWordEntity>> {
-        if (!DirectBootStorageHelper.isUserUnlocked(appContext)) {
+        if (!isUserUnlockedProvider()) {
             return flowOf(emptyList())
         }
         return KothaKeyDatabase.getInstance(appContext)
@@ -33,7 +36,7 @@ class PersonalDictionaryRepository(private val appContext: Context) {
     }
 
     suspend fun recordWordUsage(word: String, languageCode: String, nowEpochMs: Long) {
-        if (!DirectBootStorageHelper.isUserUnlocked(appContext)) return
+        if (!isUserUnlockedProvider()) return
         val trimmed = word.trim()
         if (trimmed.length < 2 || trimmed.length > 48) return
         val dao = KothaKeyDatabase.getInstance(appContext).userWordDao()
@@ -51,13 +54,13 @@ class PersonalDictionaryRepository(private val appContext: Context) {
     }
 
     suspend fun deleteWord(word: String) {
-        if (!DirectBootStorageHelper.isUserUnlocked(appContext)) return
+        if (!isUserUnlockedProvider()) return
         KothaKeyDatabase.getInstance(appContext).userWordDao().deleteWord(word)
         currentBoostSnapshot = currentBoostSnapshot - word
     }
 
     suspend fun clearAll() {
-        if (!DirectBootStorageHelper.isUserUnlocked(appContext)) return
+        if (!isUserUnlockedProvider()) return
         KothaKeyDatabase.getInstance(appContext).userWordDao().clearAll()
         currentBoostSnapshot = emptyMap()
     }
