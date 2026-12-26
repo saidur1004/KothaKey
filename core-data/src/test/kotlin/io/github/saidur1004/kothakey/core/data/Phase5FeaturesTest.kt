@@ -1,0 +1,115 @@
+package io.github.saidur1004.kothakey.core.data
+
+import android.content.Context
+import android.os.UserManager
+import androidx.test.core.app.ApplicationProvider
+import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
+import io.github.saidur1004.kothakey.core.data.db.UserWordEntity
+import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
+import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class Phase5FeaturesTest {
+
+    @Test
+    fun themeStudioConfig_clampsBoundsAndGuaranteesContrast() {
+        val raw = KeyboardConfig(
+            themeId = KothaKeyThemeId.MATERIAL_YOU,
+            keyOpacity = 0.1f,
+            keyGapDp = 99f,
+            customCornerRadiusDp = 50f,
+            banglaFontScaleBalance = 3.0f,
+            appUiLanguage = "fr",
+        ).normalized()
+
+        assertEquals(0.65f, raw.keyOpacity, 0.001f)
+        assertEquals(8.0f, raw.keyGapDp, 0.001f)
+        assertEquals(22f, raw.customCornerRadiusDp, 0.001f)
+        assertEquals(1.25f, raw.banglaFontScaleBalance, 0.001f)
+        assertEquals("en", raw.appUiLanguage)
+
+        val customDark = KothaKeyThemes.Dark.applyStudioOverrides(
+            customBgArgb = 0xFF0B0E14,
+            customAccentArgb = 0xFFF59E0B,
+            keyOpacity = 0.85f,
+        )
+        assertTrue(customDark.resolvedIsDark)
+        // Bright amber accent -> dark onAccent text for WCAG contrast
+        assertEquals(0xFF06201EL, customDark.onAccent)
+    }
+
+    @Test
+    fun perAppLanguageRepository_remembersPerPackage_blocksSensitive_andHonorsDirectBoot() = runTest {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val um = context.getSystemService(UserManager::class.java)
+        shadowOf(um).setUserUnlocked(true)
+
+        val repo = PerAppLanguageRepository(context)
+        repo.clearAll()
+
+        repo.rememberLanguage("com.whatsapp", PerAppLanguageRepository.LANG_BN, isSensitiveField = false)
+        repo.rememberLanguage("com.android.chrome", PerAppLanguageRepository.LANG_EN, isSensitiveField = false)
+        // Must NOT record inside Password/Sensitive field
+        repo.rememberLanguage("com.bank.app", PerAppLanguageRepository.LANG_BN, isSensitiveField = true)
+
+        val map = repo.observeMap().first()
+        assertEquals(PerAppLanguageRepository.LANG_BN, map["com.whatsapp"])
+        assertEquals(PerAppLanguageRepository.LANG_EN, map["com.android.chrome"])
+        assertNull(map["com.bank.app"])
+
+        // Direct Boot locked returns empty safely
+        shadowOf(um).setUserUnlocked(false)
+        assertTrue(repo.observeMap().first().isEmpty())
+        shadowOf(um).setUserUnlocked(true)
+        repo.clearAll()
+    }
+
+    @Test
+    fun localJsonBackupManager_roundTrips_excludesClipboard_andRejectsInvalidFiles() {
+        val cfg = KeyboardConfig(
+            themeId = KothaKeyThemeId.HERITAGE_MINIMAL,
+            keyOpacity = 0.9f,
+            keyGapDp = 6.0f,
+            banglaFontScaleBalance = 1.1f,
+            perAppLanguageMemory = true,
+            appUiLanguage = "bn",
+        )
+        val words = listOf(UserWordEntity("কথাকী", "bn", 5, 1700000000000L))
+        val snippets = listOf(SnippetEntity(label = "Home", content = "Dhaka, Bangladesh", isPinned = true))
+
+        val json = LocalJsonBackupManager.exportToJson(cfg, words, snippets, nowEpochMs = 1700000005000L)
+        assertTrue(json.contains("\"clipboardExcludedByDesign\": true"))
+        assertFalse(json.contains("clipboard_clips"))
+
+        val imported = LocalJsonBackupManager.importFromJson(json)
+        assertTrue(imported is BackupImportResult.Success)
+        val payload = (imported as BackupImportResult.Success).payload
+        assertEquals(KothaKeyThemeId.HERITAGE_MINIMAL, payload.config.themeId)
+        assertEquals(1.1f, payload.config.banglaFontScaleBalance, 0.001f)
+        assertEquals("bn", payload.config.appUiLanguage)
+        assertEquals(1, payload.personalWords.size)
+        assertEquals("কথাকী", payload.personalWords[0].word)
+        assertEquals(1, payload.snippets.size)
+        assertTrue(payload.snippets[0].isPinned)
+
+        // Guard checks: empty, malformed, wrong app, unsupported version, >2MB
+        assertTrue(LocalJsonBackupManager.importFromJson("") is BackupImportResult.Failure)
+        assertTrue(LocalJsonBackupManager.importFromJson("{not-valid-json") is BackupImportResult.Failure)
+        assertTrue(LocalJsonBackupManager.importFromJson("{\"app\":\"Other\",\"formatVersion\":1}") is BackupImportResult.Failure)
+        assertTrue(LocalJsonBackupManager.importFromJson("{\"app\":\"KothaKey\",\"formatVersion\":99}") is BackupImportResult.Failure)
+        val huge = "x".repeat(LocalJsonBackupManager.MAX_IMPORT_BYTES + 16)
+        assertTrue(LocalJsonBackupManager.importFromJson(huge) is BackupImportResult.Failure)
+    }
+}

@@ -55,4 +55,19 @@ class LexiconBuilderRoundTripTest {
         val enSuggestions = engine.suggest("typescr", InputMode.ENGLISH_QWERTY, limit = 3)
         assertTrue(enSuggestions.any { it.text == "typescript" })
     }
+
+    @Test
+    fun cleanRoomSeedLexicon_hasOver3000EntriesAndLoadsUnder50ms() {
+        val entries = CleanRoomLexiconGenerator.buildSeedEntries()
+        assertTrue("Expected >= 3000 clean-room entries, got ${entries.size}", entries.size >= 3000)
+        val bytes = KothaKeyBinaryLexicon.encode(entries)
+        assertTrue("Expected compact KKLX < 250 KB, got ${bytes.size}", bytes.size < 250_000)
+
+        val engine = KothaKeySuggestionEngine()
+        val startNs = System.nanoTime()
+        val loaded = engine.loadBinaryLexicon(bytes)
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+        assertEquals(entries.size, loaded)
+        assertTrue("KKLX load took ${elapsedMs}ms (>50ms budget)", elapsedMs < 50.0)
+    }
 }

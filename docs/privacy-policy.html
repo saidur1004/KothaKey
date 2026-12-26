@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KothaKey — Privacy Policy (প্রাইভেসি পলিসি)</title>
+  <style>
+    :root { --bg: #0f1116; --card: #181c24; --text: #f2f4f7; --muted: #98a2b3; --accent: #2dd4bf; --border: #303746; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif; background: var(--bg); color: var(--text); line-height: 1.65; }
+    main { max-width: 820px; margin: 0 auto; padding: 32px 20px 64px; }
+    header { border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 24px; }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    .badge { display: inline-block; background: rgba(45,212,191,0.14); color: var(--accent); border: 1px solid rgba(45,212,191,0.45); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
+    section { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; margin-bottom: 18px; }
+    h2 { margin-top: 0; font-size: 18px; color: var(--accent); }
+    p, li { color: var(--text); font-size: 14.5px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    code { background: #10141c; padding: 2px 6px; border-radius: 5px; font-size: 13px; color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="badge">0% Internet • 0% Ads • Zero Telemetry</span>
+      <h1>KothaKey Privacy Policy</h1>
+      <p class="muted">Package: <code>io.github.saidur1004.kothakey</code> • Effective Date: December 2026</p>
+    </header>
+
+    <section>
+      <h2>1. Verifiable Zero-Internet Architecture</h2>
+      <p><strong>KothaKey does NOT declare <code>android.permission.INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>, <code>RECORD_AUDIO</code>, <code>VIBRATE</code>, or <code>READ_CONTACTS</code>.</strong> Because the Android operating system itself enforces permission boundaries, KothaKey is technically incapable of sending your keystrokes, clipboard items, personal dictionary, or snippets over the network.</p>
+      <p><strong>বাংলা সারাংশ:</strong> KothaKey অ্যাপে কোনো <code>INTERNET</code> বা <code>RECORD_AUDIO</code> পারমিশন নেই। আপনার টাইপ করা কোনো লেখা, পাসওয়ার্ড, ক্লিপবোর্ড বা ব্যক্তিগত শব্দ কখনোই কোনো সার্ভারে পাঠানো হয় না।</p>
+    </section>
+
+    <section>
+      <h2>2. On-Device Data Storage &amp; User Control</h2>
+      <ul>
+        <li><strong>What stays locally on your device:</strong> Theme/keyboard preferences, optional Personal Spelling Memory, Quick Snippets, optional Recent Emojis, Per-App Language preference, and optional ephemeral/pinned Clipboard entries.</li>
+        <li><strong>Automatic Sensitive Field Protection:</strong> On Password, PIN, OTP, and <code>IME_FLAG_NO_PERSONALIZED_LEARNING</code> fields, KothaKey automatically enters Incognito mode—disabling learning, composing, recent emojis, snippets, clipboard capture, and voice paste.</li>
+        <li><strong>OTP-Safe Clipboard:</strong> Clips marked <code>EXTRA_IS_SENSITIVE</code> (Android 13+) and heuristic-matched OTPs, PINs, payment cards, and auth tokens are automatically skipped. Unpinned clips auto-expire.</li>
+        <li><strong>No Cloud Backup:</strong> Android cloud backup is disabled (<code>android:allowBackup="false"</code>). Optional local JSON export/import uses Android Storage Access Framework (SAF) and intentionally excludes Clipboard history.</li>
+        <li><strong>1-Tap Deletion:</strong> You can delete individual items or wipe all local data anytime from <em>Vault &amp; Privacy → Panic Clear Local Data</em>, or by uninstalling KothaKey.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. Transparent System Voice Input Handoff</h2>
+      <p>KothaKey itself never requests microphone permission (<code>RECORD_AUDIO</code>) and never records audio. When you explicitly tap the <strong>🎤 Voice</strong> button, KothaKey invokes your device's existing System Speech Provider (such as Google Speech Services or your OEM's Voice IME) via Android's standard <code>RecognizerIntent</code>. Audio processing during voice dictation is governed by your chosen system speech provider (you can download offline Bangla &amp; English speech packs in Android Settings for fully offline dictation).</p>
+    </section>
+
+    <section>
+      <h2>4. Third-Party Services &amp; Contact</h2>
+      <p>KothaKey contains <strong>no ads, no analytics SDKs, no crash uploaders, and no third-party trackers</strong>.</p>
+      <p class="muted">Developer: Saidur Rahman • Source &amp; Issue Tracker: <a style="color:#2dd4bf" href="https://github.com/saidur1004/KothaKey">https://github.com/saidur1004/KothaKey</a></p>
+    </section>
+  </main>
+</body>
+</html>

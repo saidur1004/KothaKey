@@ -24,6 +24,7 @@ import io.github.saidur1004.kothakey.core.data.ClipboardRepository
 import io.github.saidur1004.kothakey.core.data.DirectBootStorageHelper
 import io.github.saidur1004.kothakey.core.data.KeyboardConfig
 import io.github.saidur1004.kothakey.core.data.KeyboardPreferencesRepository
+import io.github.saidur1004.kothakey.core.data.PerAppLanguageRepository
 import io.github.saidur1004.kothakey.core.data.PersonalDictionaryRepository
 import io.github.saidur1004.kothakey.core.data.RecentEmojiRepository
 import io.github.saidur1004.kothakey.core.data.SnippetRepository
@@ -60,6 +61,7 @@ class KothaKeyInputMethodService :
     private lateinit var clipboardRepository: ClipboardRepository
     private lateinit var snippetRepository: SnippetRepository
     private lateinit var recentEmojiRepository: RecentEmojiRepository
+    private lateinit var perAppLanguageRepository: PerAppLanguageRepository
 
     private val suggestionEngine = KothaKeySuggestionEngine()
     private val safeInputConnection = SafeInputConnection { currentInputConnection }
@@ -104,6 +106,7 @@ class KothaKeyInputMethodService :
         clipboardRepository = ClipboardRepository(applicationContext)
         snippetRepository = SnippetRepository(applicationContext)
         recentEmojiRepository = RecentEmojiRepository(applicationContext)
+        perAppLanguageRepository = PerAppLanguageRepository(applicationContext)
 
         // Optional binary lexicon drop-in loader (runs asynchronously, zero startup block)
         serviceScope.launch(Dispatchers.IO) {
@@ -149,6 +152,9 @@ class KothaKeyInputMethodService :
             recentEmojiRepository.observeRecent().collect { recent ->
                 hostView?.updateRecentEmojis(recent)
             }
+        }
+        serviceScope.launch(Dispatchers.IO) {
+            perAppLanguageRepository.observeMap().collect {}
         }
 
         registerClipboardListenerSafely()
@@ -243,8 +249,10 @@ class KothaKeyInputMethodService :
         host.updateRecentEmojis(recentEmojiRepository.currentRecentSnapshot)
 
         ViewCompat.setOnApplyWindowInsetsListener(host) { _, windowInsets ->
-            val navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            host.setInsetsPadding(navInsets.left, navInsets.right, navInsets.bottom)
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            host.setInsetsPadding(insets.left, insets.right, insets.bottom)
             windowInsets
         }
         return host
@@ -266,6 +274,12 @@ class KothaKeyInputMethodService :
 
         activeInputMode = if (currentPolicy.forceEnglishAscii || currentPolicy.disableComposing) {
             InputMode.ENGLISH_QWERTY
+        } else if (config.perAppLanguageMemory && !currentPolicy.isSensitiveField) {
+            when (perAppLanguageRepository.getRememberedLanguage(info?.packageName)) {
+                PerAppLanguageRepository.LANG_EN -> InputMode.ENGLISH_QWERTY
+                PerAppLanguageRepository.LANG_BN -> InputMode.BANGLA_PHONETIC
+                else -> preferredLanguageMode
+            }
         } else {
             preferredLanguageMode
         }
@@ -846,6 +860,17 @@ class KothaKeyInputMethodService :
         }
         preferredLanguageMode = activeInputMode
         keyboardView?.setInputMode(activeInputMode)
+        if (preferencesRepository.currentSnapshot.perAppLanguageMemory && !currentPolicy.isSensitiveField) {
+            val langCode = if (activeInputMode == InputMode.ENGLISH_QWERTY) {
+                PerAppLanguageRepository.LANG_EN
+            } else {
+                PerAppLanguageRepository.LANG_BN
+            }
+            val pkgName = currentInputEditorInfo?.packageName
+            serviceScope.launch(Dispatchers.IO) {
+                perAppLanguageRepository.rememberLanguage(pkgName, langCode, currentPolicy.isSensitiveField)
+            }
+        }
         syncEnglishAutoCapIfApplicable()
     }
 

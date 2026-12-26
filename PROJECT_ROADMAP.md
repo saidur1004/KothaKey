@@ -67,22 +67,25 @@ KothaKey preserves Bangladeshi Avro Phonetic muscle memory via a **100% clean-ro
 - [x] **Inline Pure-Kotlin Offline Calculator (`=২৫০*৪+১০০` / `=0.1+0.2` → `0.3`) & Offline Date Chips (`aj`/`gotokal`/`agamikal`)**
 - [x] Fixed-height anti-jitter Canvas Suggestion Bar with deterministic width ellipsizing (HeliBoard #2965 guard)
 
-### Phase 4 — Rich Utility Panels, Voice Bridge & Lexicon Scaling *(Built on `dev` → `v0.4.0-alpha.1`, Pending Phone Verification)*
+### Phase 4 — Rich Utility Panels, Voice Bridge & Lexicon Scaling *(Approved, 7-Risk Hardened & Merged to `main` — `897f9e9`)*
 - [x] Fixed-Height IME Panel State Machine (`KEYBOARD | JUKTAKKHOR | EMOJI | CLIPBOARD | SNIPPETS`) with lazy panel inflation, `onTrimMemory()` release, and Android 8–16 Predictive Back handling
 - [x] Visual Juktakkhor & Kar-Fola Quick Drawer (57 tiles across 4 categories with phonetic hints `kSh`, `jNG`, `rZ`...)
 - [x] 1-Tap `১২৩ ↔ 123` digit toggle right in the Quick Access Toolbar + clamped `fontScale` (`0.85–1.5`) & landscape height cap
-- [x] OTP-Safe Ephemeral & Pinned Local Clipboard Manager (`EXTRA_IS_SENSITIVE` + OTP/PIN/Card/JWT heuristic, UTF-16 surrogate-pair-safe 8 KB cap, 60-item cap, auto-expire, 1-tap `০–৯↔0–9` converter) + explicit Room `v1→v2` Migration
+- [x] OTP-Safe Ephemeral & Pinned Local Clipboard Manager (`EXTRA_IS_SENSITIVE` + OTP/PIN/Card/JWT heuristic, UTF-16 surrogate-pair-safe 8 KB cap, 60-item cap, auto-expire, 1-tap `০–৯↔0–9` converter) + real Native SQLite verified Room `v1→v2` Migration
 - [x] Personal Quick Snippets Vault (`:app` Manager + IME `⚡` panel, hidden in Password/Incognito)
-- [x] Lightweight Offline Emoji Picker (103 emojis, bilingual Bangla/English in-panel search, `Paint.hasGlyph()` anti-tofu filter, Recent Emojis)
-- [x] Dual-Mode Zero-Permission Bangla-English Voice Typing Bridge (`VoiceBridgeActivity` + `PendingVoiceCommitStore` 20s TTL/field-match/password-block + Voice IME fallback + Companion Privacy Center & Panic Clear)
-- [x] KMP-Clean `KKLX` Binary Lexicon Reader + dev-only license-enforcing `:tools-lexicon-builder` CLI + Bangla Suffix Support (`-গুলো`, `-রা`, `-এর`, `-তে`, `-কে`, `-এ`, `-টা`, `-টি`, `-ও`, `-ই`)
+- [x] Expanded Offline Emoji Picker (560+ emojis, bilingual Bangla/English in-panel search, `Paint.hasGlyph()` anti-tofu filter, Recent Emojis)
+- [x] Dual-Mode Zero-Permission Bangla-English Voice Typing Bridge (`VoiceBridgeActivity` task-isolated & rotation-hardened + `PendingVoiceCommitStore` + Robolectric verified)
+- [x] Compiled Clean-Room `KKLX` Binary Lexicon (`3,022` entries in `53.5 KB` async loaded + Bangla Suffix Support + `:tools-lexicon-builder`)
 
-### Phase 5 — Theme Studio, Multi-OEM Profiling & Play Store Launch (v1.0 Release)
-- [ ] Bangla-Balanced Theme Studio (custom colors, typography metrics) + Android 12+ Material You dynamic option
-- [ ] Per-App Language Mode Memory + Offline Local JSON Export/Import (personal dictionary & snippets across Android/Windows/macOS, zero cloud)
-- [ ] Compose UI tests + UI Automator / ADB IME test scripts + memory/frame profiling
-- [ ] Multi-OEM matrix (Samsung One UI, Xiaomi HyperOS, Realme/OPPO ColorOS, Transsion, Pixel) & app matrix (WhatsApp, Messenger, Chrome, Firefox, Compose, banking/password)
-- [ ] 2–3 weeks daily-driver dogfooding → GitHub Secrets release signing → Play Store Data Safety & launch
+### Phase 5 — Theme Studio, Release Engineering & Play Store RC *(Built on `dev` → `v0.5.0-rc.1`, Pending Phone Verification)*
+- [x] Premium Theme Studio (custom canvas/accent colors with automatic WCAG contrast, key borders, opacity, gap, radius, Bangla/English optical font balance, real-time interactive mini keyboard preview) + Android 12+ Material You Dynamic Color
+- [x] 3-Step Visual Onboarding Wizard + Full Bilingual Companion UI (`values/strings.xml` + `values-bn/strings.xml` + instant `EN ↔ বাংলা` pill) + Zero-Internet Trust UX
+- [x] Android 13+ Monochrome Themed App Icon + AndroidX SplashScreen API
+- [x] Per-App Language Memory (toggleable, Direct-Boot & Incognito safe)
+- [x] Cloud-Free Local JSON Backup & Restore via Android SAF (zero storage permission, Clipboard excluded, `<= 2 MB` + schema/malformed guards)
+- [x] Non-debuggable R8 Release APK (`1.82 MB`) & Play Store AAB (`4.17 MB`), ProGuard/R8 rules, environment-gated signing, R8 Standalone IME PSS (`33.5 MB` Idle / `39.3 MB` Active), and Multi-Screen 16 KB AVD E2E
+- [x] Play Store & Privacy Package (`docs/privacy-policy.html`, `PRIVACY_POLICY.md`, `PLAY_STORE_LISTING.md`, `PLAY_STORE_RELEASE_GUIDE.md`, `KMP_NEXT_STAGE.md`)
+- [ ] User physical-phone verification → `dev` → `main` merge → Signed Play Console Closed Testing (12+ testers, 14 days) → v1.0 Production Launch
 
 ### Phase 6 — Android Polish (v1.5)
 - [ ] One-handed mode & Tablet/Foldable split layout tuning

@@ -15,7 +15,10 @@ KothaKey
 
 ### Process Architecture & Memory Profile (Verified on 16 KB AVD)
 - **Single-Process Architecture Retained:** KothaKey intentionally avoids `android:process=":ime"` to eliminate Room/DataStore multi-process corruption risks.
-- **Measured Standalone IME PSS (Companion App force-stopped, debug build):** Idle `~65.7–76.2 MB` (Java Heap `11.2 MB`), Active with all 4 lazy panels + Emoji Search hydrated `~83.4 MB` (Java Heap `12.0 MB`, `+0.8 MB` delta). Hidden lazy panels and caches are released on `onTrimMemory()`.
+- **Measured Standalone IME PSS (Companion App force-stopped, R8 Non-Debuggable Release/Benchmark Build):**
+  - **Idle:** **`33.5 MB`** (`34,329 KB`; Java Heap `6.3 MB`, Native Heap `18.0 MB`)
+  - **Active (all 4 lazy panels + 560+ emojis + 3,022-word `KKLX` lexicon loaded):** **`39.3 MB`** (`40,227 KB`; Java Heap `6.2 MB`, Native Heap `24.9 MB`)
+  - Hidden lazy panels and emoji glyph caches are released cleanly on `onTrimMemory()`.
 
 ### Strict Dependency & KMP Purity Rules
 1. **Shared Core (`commonMain`-clean):** `:engine-phonetic` and `:engine-suggestions` must **never** import `android.*` or JVM-exclusive APIs (`java.text.Normalizer`, `java.io.File`, `java.util.Locale`, `String.format`). Enforced automatically by `.github/workflows/pr-check.yml`.

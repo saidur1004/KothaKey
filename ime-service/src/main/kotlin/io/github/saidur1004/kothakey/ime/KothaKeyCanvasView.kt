@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import io.github.saidur1004.kothakey.core.data.KeyboardConfig
+import io.github.saidur1004.kothakey.core.design.DynamicThemeResolver
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
@@ -235,15 +236,16 @@ class KothaKeyCanvasView(
     private fun applyTypographyMetrics() {
         val clampedFontScale = resources.configuration.fontScale.coerceIn(0.85f, 1.5f)
         val scaledPx = density * clampedFontScale
+        val bnBalance = config.banglaFontScaleBalance.coerceIn(0.85f, 1.25f)
         primaryTextPaint.textSize = 20f * scaledPx
         specialTextPaint.textSize = 14f * scaledPx
-        accentLabelTextPaint.textSize = 14f * scaledPx
+        accentLabelTextPaint.textSize = 14f * scaledPx * bnBalance
         accentTextPaint.textSize = 14f * scaledPx
-        hintTextPaint.textSize = 9.5f * scaledPx
-        stripTextPaint.textSize = 12.5f * scaledPx
+        hintTextPaint.textSize = 9.5f * scaledPx * bnBalance
+        stripTextPaint.textSize = 12.5f * scaledPx * bnBalance
         stripSubTextPaint.textSize = 11f * scaledPx
-        chipTextPaint.textSize = 13f * scaledPx
-        chipAccentTextPaint.textSize = 12.5f * scaledPx
+        chipTextPaint.textSize = 13f * scaledPx * bnBalance
+        chipAccentTextPaint.textSize = 12.5f * scaledPx * bnBalance
         hairlinePaint.strokeWidth = density.coerceAtLeast(1f)
         keyBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
         chipBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
@@ -262,8 +264,15 @@ class KothaKeyCanvasView(
     fun applyConfig(newConfig: KeyboardConfig) {
         val heightChanged = config.heightScale != newConfig.heightScale ||
             config.showNumberRow != newConfig.showNumberRow
+        val typoChanged = config.banglaFontScaleBalance != newConfig.banglaFontScaleBalance
         config = newConfig.normalized()
-        palette = KothaKeyThemes.byId(config.themeId)
+        palette = DynamicThemeResolver.resolve(
+            context = context,
+            themeId = config.themeId,
+            customBgArgb = config.customBgColorArgb,
+            customAccentArgb = config.customAccentColorArgb,
+            keyOpacity = config.keyOpacity,
+        )
 
         bgPaint.color = palette.keyboardBackground.toInt()
         toolbarPaint.color = palette.surfaceElevated.toInt()
@@ -273,7 +282,11 @@ class KothaKeyCanvasView(
         specialKeyPaint.color = palette.specialKeyBackground.toInt()
         accentKeyPaint.color = palette.accent.toInt()
         keyBorderPaint.color = palette.keyBorder.toInt()
-        keyShadowPaint.color = if (palette.id.isDark) 0x33000000 else 0x22000000
+        keyShadowPaint.color = if (palette.resolvedIsDark) 0x33000000 else 0x22000000
+
+        if (typoChanged) {
+            applyTypographyMetrics()
+        }
 
         // Subtle tinted fill for #1 suggestion chip
         val accentInt = palette.accent.toInt()
@@ -466,8 +479,8 @@ class KothaKeyCanvasView(
             topPx = keyAreaTop,
             widthPx = usableWidth,
             heightPx = keyAreaHeight,
-            keyGapHPx = 5f * density,
-            keyGapVPx = 7f * density,
+            keyGapHPx = config.keyGapDp * density,
+            keyGapVPx = (config.keyGapDp + 2f) * density,
         )
     }
 
@@ -623,9 +636,9 @@ class KothaKeyCanvasView(
 
         // 3. Keys
         val uppercase = currentPage == KeyboardPage.ALPHA_QWERTY && shiftStateMachine.isUppercase
-        val cornerRadiusPx = config.keyShapeStyle.cornerRadiusDp * density
-        val drawBorders = config.keyShapeStyle != KeyShapeStyle.BORDERLESS
-        val drawShadow = drawBorders && palette.id != KothaKeyThemeId.OLED_TRUE_BLACK
+        val cornerRadiusPx = config.effectiveCornerRadiusDp() * density
+        val drawBorders = config.showKeyBorders && config.keyShapeStyle != KeyShapeStyle.BORDERLESS
+        val drawShadow = drawBorders && palette.id != KothaKeyThemeId.OLED_TRUE_BLACK && config.keyOpacity >= 0.9f
 
         for (i in computedKeys.indices) {
             val key = computedKeys[i]

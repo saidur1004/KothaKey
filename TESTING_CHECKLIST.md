@@ -8,19 +8,20 @@
 - [x] `:engine-suggestions` (Phase 3 & 4): Casual-Roman Skeleton, Ambiguity pairs, Instant Word Toggle, Personal Memory boost, Offline Bigrams, URL/Email/`@mention`/`#hashtag`/IP/`localhost` guard, Inline Calculator (including Bengali digits & `0.1+0.2=0.3`), Offline Date chips (`aj`/`gotokal`/`agamikal`), `KKLX` binary lexicon round-trip & corrupt-byte safety, Bangla suffix expansion (`-গুলো`/`-রা`/`-এর`/`-তে`/`-টা`/`-ই`), and Bilingual Offline Emoji Search + `isGlyphSupported` filter
 - [x] `:tools-lexicon-builder` (Phase 4): License gate (allows `CC0`/`MIT`/`Apache-2.0`/`CC-BY`, rejects `GPL`/`MPL`/`CC-BY-SA`), NFC normalization, deduplication, and `KKLX` round-trip
 
-## 2. Android IME & Data Unit Tests (`./gradlew testDebugUnitTest test` — 70/70 Passed)
-- [x] `:core-design`: 5 locked presets exist, OLED True Black `#000000`, high-contrast text/key verification
-- [x] `:core-data`: `KeyboardConfig` bounds clamping, `DirectBootGuardTest` (locked device guard across all 5 repos), `ClipboardPrivacyGuardTest` (NUL strip, UTF-16 surrogate-pair-safe 8 KB cap, OTP/PIN/Card/JWT skip, `PHONE`/`LINK`/`EMAIL`/`TEXT`, `০–৯↔0–9` toggle), and `KothaKeyDatabaseMigrationTest` (`MIGRATION_1_2`, exported `1.json` + `2.json`, no `fallbackToDestructiveMigration`)
-- [x] `:ime-service`: `EditorSecurityGuard`, `ShiftStateMachine`, `KeyboardLayoutEngine`, `SpacebarCursorController`, `UndoStateTracker` (Self-Edit Guard + 9s TTL), `ImePanelStateMachine` (5 panels + Back + sensitive lock), `JuktakkhorCatalog`, and `PendingVoiceCommitStore` (20s TTL + exact match + mismatch paste chip + sensitive block)
+## 2. Android IME, Robolectric & Real SQLite Unit Tests (`./gradlew testDebugUnitTest test` — 74/74 Passed)
+- [x] `:core-design`: 6 presets (5 locked + Material You), OLED True Black `#000000`, high-contrast text/key verification
+- [x] `:core-data`: Real Robolectric `ShadowUserManager` `DirectBootGuardTest` (all 5 repos + unlock recovery), real Android Native SQLite `KothaKeyDatabaseMigrationTest` (`v1→v2` data preservation + schema identity validation), `ClipboardPrivacyGuardTest`, and `Phase5FeaturesTest` (Theme Studio bounds/WCAG contrast, Per-App Language Memory + sensitive block, Local JSON Backup round-trip/Clipboard exclusion/malformed & >2 MB guards)
+- [x] `:ime-service`: `EditorSecurityGuard`, `ShiftStateMachine`, `KeyboardLayoutEngine`, `SpacebarCursorController`, `UndoStateTracker`, `ImePanelStateMachine`, `JuktakkhorCatalog`, `PendingVoiceCommitStore`, and real Robolectric `VoiceBridgeActivityTest` (rotation guard, locale intent, `RESULT_OK`/`RESULT_CANCELED`)
+- [x] `:tools-lexicon-builder`: License gate (`CC0`/`MIT`/`Apache-2.0`/`CC-BY` allowed; `GPL`/`MPL`/`CC-BY-SA` rejected) + `3,022`-entry `KKLX` seed load benchmark (`< 50ms`)
 - [x] `:app`: Package ID metadata verification
 
-## 3. Automated Quality, Lint, 16 KB AVD E2E & Security Gate
+## 3. Automated Quality, Lint, Multi-Screen 16 KB AVD E2E & Release Gate
 - [x] `./gradlew lint` — 0 errors across all Android modules
-- [x] Merged `AndroidManifest.xml` — ZERO `INTERNET` / `ACCESS_NETWORK_STATE` / `RECORD_AUDIO` / `VIBRATE` / `READ_CONTACTS`; `<queries>` present
-- [x] 16 KB page-size alignment — `zipalign -c -P 16 -v 4` passes (`Verification successful`)
-- [x] 16 KB AVD Live E2E (`KothaKey_Lite_16K`, `PAGESIZE=16384`): Standalone IME Idle/Active PSS profiled, Quick Toolbar, Juktakkhor insertion (`ক্ষ`), Predictive Back (`IME_STILL_SHOWN_AFTER_JUKTAKKHOR_BACK=True`), Emoji + Search, Clipboard, Snippets, `123↔১২৩`, Password Incognito, Landscape, and `0` KothaKey logcat errors
+- [x] Merged `AndroidManifest.xml` (BOTH Debug & Release) — ZERO `INTERNET` / `ACCESS_NETWORK_STATE` / `RECORD_AUDIO` / `VIBRATE` / `READ_CONTACTS`; `<queries>` present; `VoiceBridgeActivity` isolated (`taskAffinity=""`, `excludeFromRecents`, `noHistory`, `standard`)
+- [x] 16 KB page-size alignment — `zipalign -c -P 16 -v 4` passes on BOTH Debug (`12.60 MB`) and R8 Release (`1.82 MB`) APKs
+- [x] Multi-Screen 16 KB AVD E2E on R8 non-debuggable `app-benchmark.apk` (`PAGESIZE=16384`): Portrait, Landscape, `fontScale=1.4`, Compact `720x1520 @ 320dpi`, Fixed-Height Emoji Search, Predictive Back (`True`), Onboarding, Theme Studio Preview, `বাংলা` UI, Local JSON Backup, Standalone IME PSS (`33.5 MB` Idle / `39.3 MB` Active), and `0` KothaKey logcat errors
 - [x] KMP purity check — zero `java.*` or `android.*` imports in `:engine-phonetic` & `:engine-suggestions`
-- [x] Git secret audit — zero `local.properties`, keystores, `.env`, or build artifacts tracked
+- [x] Git secret & repo cleanliness audit — zero `local.properties`, keystores, `.env`, logs, or screenshots tracked (`scripts/e2e/output/` gitignored)
 
 ## 4. Real Android Phone & App Compatibility Matrix
 ### Phone Test Checklist (Phase 1 Pre-release APK)

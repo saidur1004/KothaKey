@@ -23,13 +23,32 @@ data class KeyboardConfig(
     val clipboardAutoExpireHours: Int = 24,
     val bengaliDigitsByDefault: Boolean = false,
     val defaultVoiceLocale: String = "bn-BD",
+    // Phase 5 Theme Studio & Product Polish fields
+    val customBgColorArgb: Long = 0L,
+    val customAccentColorArgb: Long = 0L,
+    val showKeyBorders: Boolean = true,
+    val keyOpacity: Float = 1.0f,
+    val keyGapDp: Float = 5.0f,
+    val customCornerRadiusDp: Float = -1f, // -1f = follow KeyShapeStyle
+    val banglaFontScaleBalance: Float = 1.0f,
+    val perAppLanguageMemory: Boolean = true,
+    val appUiLanguage: String = "en",
+    val onboardingCompleted: Boolean = false,
 ) {
     fun normalized(): KeyboardConfig = copy(
         heightScale = heightScale.coerceIn(0.8f, 1.3f),
         hapticDurationMs = hapticDurationMs.coerceIn(0, 60),
         clipboardAutoExpireHours = clipboardAutoExpireHours.coerceIn(1, 168),
         defaultVoiceLocale = if (defaultVoiceLocale in ALLOWED_VOICE_LOCALES) defaultVoiceLocale else "bn-BD",
+        keyOpacity = keyOpacity.coerceIn(0.65f, 1.0f),
+        keyGapDp = keyGapDp.coerceIn(2.5f, 8.0f),
+        customCornerRadiusDp = if (customCornerRadiusDp < 0f) -1f else customCornerRadiusDp.coerceIn(0f, 22f),
+        banglaFontScaleBalance = banglaFontScaleBalance.coerceIn(0.85f, 1.25f),
+        appUiLanguage = if (appUiLanguage == "bn") "bn" else "en",
     )
+
+    fun effectiveCornerRadiusDp(): Float =
+        if (customCornerRadiusDp >= 0f) customCornerRadiusDp else keyShapeStyle.cornerRadiusDp
 
     companion object {
         val ALLOWED_VOICE_LOCALES: Set<String> = setOf("bn-BD", "bn-IN", "en-US")

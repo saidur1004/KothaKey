@@ -59,11 +59,14 @@ Run tests, lint, and debug APK build:
 
 ## Documentation Index
 
-- [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) — Phased roadmap (Android v1.0/v1.5 → Windows TSF → macOS IMK) & Avro-superior feature plan
-- [ARCHITECTURE.md](ARCHITECTURE.md) — 6-module Clean Architecture, KMP strategy, OS IME bridges & state machine
-- [RESEARCH_NOTES.md](RESEARCH_NOTES.md) — Competitor analysis, Android IME pitfalls, Android 16/16KB & Desktop IME constraints
-- [TESTING_CHECKLIST.md](TESTING_CHECKLIST.md) — Unit, Golden Vector, Compose UI, ADB/UI Automator & OEM/app test matrix
-- [PRIVACY_AND_SECURITY.md](PRIVACY_AND_SECURITY.md) — Zero-Internet audit & Play Store Data Safety readiness
+- [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) — Phased roadmap (Android v1.0 RC → Windows TSF → macOS IMK) & Avro-superior feature plan
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Clean Architecture, KMP strategy, OS IME bridges, single-process R8 RAM profile & state machine
+- [RESEARCH_NOTES.md](RESEARCH_NOTES.md) — Competitor analysis, Android IME pitfalls, 7-risk root-cause hardening audit & Desktop IME notes
+- [TESTING_CHECKLIST.md](TESTING_CHECKLIST.md) — Unit, Robolectric, Native SQLite Migration, Golden Vector & Multi-Screen 16 KB AVD E2E matrix
+- [PRIVACY_POLICY.md](PRIVACY_POLICY.md) & [docs/privacy-policy.html](docs/privacy-policy.html) — Public bilingual Privacy Policy (GitHub Pages ready)
+- [PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md) & [PLAY_STORE_RELEASE_GUIDE.md](PLAY_STORE_RELEASE_GUIDE.md) — Play Store metadata, Data Safety, keystore signing & Closed Testing guide
+- [KMP_NEXT_STAGE.md](KMP_NEXT_STAGE.md) — Technical handoff for Windows TSF (`mingwX64`) & macOS InputMethodKit (`XCFramework`)
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — Clean-room lexicon provenance (`3,022` `KKLX` words, `560+` emojis) & permissive dependencies
 - [project_progress.md](project_progress.md) — Live engineering handoff log
 - [AGENTS.md](AGENTS.md) — Strict rules for AI coding agents
 

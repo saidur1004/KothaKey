@@ -8,7 +8,7 @@ class KothaKeyThemeSpecTest {
 
     @Test
     fun allLockedPresets_areRegisteredAndUnique() {
-        assertEquals(5, KothaKeyThemes.all.size)
+        assertEquals(6, KothaKeyThemes.all.size)
         assertEquals(KothaKeyThemeId.entries.size, KothaKeyThemes.all.map { it.id }.distinct().size)
     }
 

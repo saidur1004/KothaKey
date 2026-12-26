@@ -218,14 +218,40 @@ try {
     & $adb shell settings put system user_rotation 0 | Out-Null
     Start-Sleep -Seconds 1
 
-    # 5. Companion App Sandbox + Password Incognito check
+    # 5. Companion App Onboarding, Bangla i18n, Theme Studio Live Preview & Vault Local JSON Backup
     & $adb shell am start -n "$pkg/.MainActivity" | Out-Null
+    $appXml = ""
     for ($w = 0; $w -lt 8; $w++) {
         Start-Sleep -Seconds 1
         $appXml = Dump-UiXml "/sdcard/ui_app.xml"
         if ($appXml.Contains("KothaKey")) { break }
     }
-    Capture-Screen "09_companion_app"
+    Capture-Screen "09_companion_onboarding"
+
+    # Tap Studio tab
+    $studioMatch = [regex]::Match($appXml, 'text="(?:Studio|স্টুডিও)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
+    if ($studioMatch.Success) {
+        & $adb shell input tap ([int](([int]$studioMatch.Groups[1].Value + [int]$studioMatch.Groups[3].Value) / 2)) ([int](([int]$studioMatch.Groups[2].Value + [int]$studioMatch.Groups[4].Value) / 2))
+        Start-Sleep -Seconds 2
+        Capture-Screen "10_theme_studio_preview"
+    }
+
+    # Toggle Bangla UI localization pill ("বাংলা")
+    $bnMatch = [regex]::Match($appXml, 'text="বাংলা"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
+    if ($bnMatch.Success) {
+        & $adb shell input tap ([int](([int]$bnMatch.Groups[1].Value + [int]$bnMatch.Groups[3].Value) / 2)) ([int](([int]$bnMatch.Groups[2].Value + [int]$bnMatch.Groups[4].Value) / 2))
+        Start-Sleep -Seconds 2
+        Capture-Screen "11_bangla_localized_studio"
+    }
+
+    # Tap Vault tab to verify Local JSON Backup & Panic Clear
+    $appXml2 = Dump-UiXml "/sdcard/ui_app2.xml"
+    $vaultMatch = [regex]::Match($appXml2, 'text="(?:Vault|ভল্ট)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
+    if ($vaultMatch.Success) {
+        & $adb shell input tap ([int](([int]$vaultMatch.Groups[1].Value + [int]$vaultMatch.Groups[3].Value) / 2)) ([int](([int]$vaultMatch.Groups[2].Value + [int]$vaultMatch.Groups[4].Value) / 2))
+        Start-Sleep -Seconds 2
+        Capture-Screen "12_vault_local_backup"
+    }
 
     $errors = & $adb shell logcat -d *:E | Select-String -Pattern "kothakey|AndroidRuntime|FATAL|BadToken|WindowLeaked|ANR"
     Write-Output "LOGCAT_ERROR_COUNT=$($errors.Count)"

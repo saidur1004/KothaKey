@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">কথাকী (KothaKey)</string>
+    <string name="subtitle_brand">প্রাইভেসি-ফার্স্ট বাংলা ফোনেটিক ও ইংরেজি</string>
+    <string name="badge_zero_internet">০% ইন্টারনেট</string>
+    <string name="tab_sandbox">স্যান্ডবক্স</string>
+    <string name="tab_studio">থিম স্টুডিও</string>
+    <string name="tab_controls">কন্ট্রোল</string>
+    <string name="tab_vault">ভল্ট ও প্রাইভেসি</string>
+    <string name="onboarding_title">দ্রুত ৩-ধাপের সেটআপ</string>
+    <string name="onboarding_step1">১. Android কিবোর্ড সেটিংসে KothaKey চালু করুন</string>
+    <string name="onboarding_step2">২. সক্রিয় কিবোর্ড হিসেবে KothaKey সিলেক্ট করুন</string>
+    <string name="onboarding_step3">৩. নিচে টাইপ করে দেখুন ও পছন্দের থিম বেছে নিন</string>
+    <string name="onboarding_trust">কোনো ইন্টারনেট পারমিশন নেই • সম্পূর্ণ লোকাল • 🎤 চাপলে শুধু সিস্টেম স্পিচ ব্যবহৃত হয়</string>
+    <string name="onboarding_done">সেটআপ সম্পন্ন</string>
+    <string name="btn_enable_ime">কিবোর্ড চালু করুন</string>
+    <string name="btn_ime_settings">IME সেটিংস</string>
+    <string name="btn_switch_keyboard">কিবোর্ড বদলান</string>
+    <string name="backup_title">লোকাল ব্যাকআপ ও রিস্টোর (ক্লাউড ছাড়া)</string>
+    <string name="backup_desc">সেটিংস, ব্যক্তিগত শব্দভান্ডার ও স্নিপেটগুলো পোর্টেবল JSON ফাইলে এক্সপোর্ট/ইমপোর্ট করুন (কোনো স্টোরেজ পারমিশন ছাড়াই; প্রাইভেসির জন্য ক্লিপবোর্ড বাদ থাকে)।</string>
+    <string name="btn_export_json">JSON এক্সপোর্ট</string>
+    <string name="btn_import_json">JSON ইমপোর্ট</string>
+</resources>

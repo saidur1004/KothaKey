@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
@@ -50,6 +51,17 @@ class KeyboardPreferencesRepository(
         val CLIPBOARD_EXPIRE_HOURS = intPreferencesKey("clipboard_expire_hours")
         val BENGALI_DIGITS = booleanPreferencesKey("bengali_digits_default")
         val DEFAULT_VOICE_LOCALE = stringPreferencesKey("default_voice_locale")
+        // Phase 5 Theme Studio & Product Polish
+        val CUSTOM_BG_ARGB = longPreferencesKey("custom_bg_argb")
+        val CUSTOM_ACCENT_ARGB = longPreferencesKey("custom_accent_argb")
+        val SHOW_KEY_BORDERS = booleanPreferencesKey("show_key_borders")
+        val KEY_OPACITY = floatPreferencesKey("key_opacity")
+        val KEY_GAP_DP = floatPreferencesKey("key_gap_dp")
+        val CUSTOM_CORNER_RADIUS_DP = floatPreferencesKey("custom_corner_radius_dp")
+        val BANGLA_FONT_BALANCE = floatPreferencesKey("bangla_font_balance")
+        val PER_APP_LANG_MEMORY = booleanPreferencesKey("per_app_lang_memory")
+        val APP_UI_LANG = stringPreferencesKey("app_ui_lang")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
     val configFlow: Flow<KeyboardConfig>
@@ -73,8 +85,14 @@ class KeyboardPreferencesRepository(
         if (!isUserUnlockedProvider()) return
         appContext.kothaKeyPrefsDataStore.edit { prefs ->
             prefs[Keys.THEME_ID] = themeId.name
+            prefs[Keys.CUSTOM_BG_ARGB] = 0L
+            prefs[Keys.CUSTOM_ACCENT_ARGB] = 0L
         }
-        currentSnapshot = currentSnapshot.copy(themeId = themeId)
+        currentSnapshot = currentSnapshot.copy(
+            themeId = themeId,
+            customBgColorArgb = 0L,
+            customAccentColorArgb = 0L,
+        )
     }
 
     suspend fun updateConfig(transform: (KeyboardConfig) -> KeyboardConfig) {
@@ -96,6 +114,16 @@ class KeyboardPreferencesRepository(
             prefs[Keys.CLIPBOARD_EXPIRE_HOURS] = updated.clipboardAutoExpireHours
             prefs[Keys.BENGALI_DIGITS] = updated.bengaliDigitsByDefault
             prefs[Keys.DEFAULT_VOICE_LOCALE] = updated.defaultVoiceLocale
+            prefs[Keys.CUSTOM_BG_ARGB] = updated.customBgColorArgb
+            prefs[Keys.CUSTOM_ACCENT_ARGB] = updated.customAccentColorArgb
+            prefs[Keys.SHOW_KEY_BORDERS] = updated.showKeyBorders
+            prefs[Keys.KEY_OPACITY] = updated.keyOpacity
+            prefs[Keys.KEY_GAP_DP] = updated.keyGapDp
+            prefs[Keys.CUSTOM_CORNER_RADIUS_DP] = updated.customCornerRadiusDp
+            prefs[Keys.BANGLA_FONT_BALANCE] = updated.banglaFontScaleBalance
+            prefs[Keys.PER_APP_LANG_MEMORY] = updated.perAppLanguageMemory
+            prefs[Keys.APP_UI_LANG] = updated.appUiLanguage
+            prefs[Keys.ONBOARDING_COMPLETED] = updated.onboardingCompleted
             currentSnapshot = updated
         }
     }
@@ -124,6 +152,16 @@ class KeyboardPreferencesRepository(
             clipboardAutoExpireHours = this[Keys.CLIPBOARD_EXPIRE_HOURS] ?: 24,
             bengaliDigitsByDefault = this[Keys.BENGALI_DIGITS] ?: false,
             defaultVoiceLocale = this[Keys.DEFAULT_VOICE_LOCALE] ?: "bn-BD",
+            customBgColorArgb = this[Keys.CUSTOM_BG_ARGB] ?: 0L,
+            customAccentColorArgb = this[Keys.CUSTOM_ACCENT_ARGB] ?: 0L,
+            showKeyBorders = this[Keys.SHOW_KEY_BORDERS] ?: true,
+            keyOpacity = this[Keys.KEY_OPACITY] ?: 1.0f,
+            keyGapDp = this[Keys.KEY_GAP_DP] ?: 5.0f,
+            customCornerRadiusDp = this[Keys.CUSTOM_CORNER_RADIUS_DP] ?: -1f,
+            banglaFontScaleBalance = this[Keys.BANGLA_FONT_BALANCE] ?: 1.0f,
+            perAppLanguageMemory = this[Keys.PER_APP_LANG_MEMORY] ?: true,
+            appUiLanguage = this[Keys.APP_UI_LANG] ?: "en",
+            onboardingCompleted = this[Keys.ONBOARDING_COMPLETED] ?: false,
         ).normalized()
     }
 }

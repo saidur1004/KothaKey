@@ -6,7 +6,7 @@ import android.widget.FrameLayout
 import io.github.saidur1004.kothakey.core.data.KeyboardConfig
 import io.github.saidur1004.kothakey.core.data.db.ClipboardClipEntity
 import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
-import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
+import io.github.saidur1004.kothakey.core.design.DynamicThemeResolver
 
 /**
  * Fixed-height root container for KothaKey InputMethodService.
@@ -74,7 +74,7 @@ class KothaKeyImeHostView(
 
     fun applyConfig(config: KeyboardConfig) {
         currentConfig = config.normalized()
-        val palette = KothaKeyThemes.byId(currentConfig.themeId)
+        val palette = resolveCurrentPalette()
         setBackgroundColor(palette.keyboardBackground.toInt())
         canvasView.applyConfig(currentConfig)
         juktakkhorPanel?.applyPalette(palette, currentConfig.hapticEnabled)
@@ -82,6 +82,14 @@ class KothaKeyImeHostView(
         clipboardPanel?.applyPalette(palette, currentConfig.hapticEnabled)
         snippetsPanel?.applyPalette(palette, currentConfig.hapticEnabled)
     }
+
+    private fun resolveCurrentPalette() = DynamicThemeResolver.resolve(
+        context = context,
+        themeId = currentConfig.themeId,
+        customBgArgb = currentConfig.customBgColorArgb,
+        customAccentArgb = currentConfig.customAccentColorArgb,
+        keyOpacity = currentConfig.keyOpacity,
+    )
 
     fun setInsetsPadding(left: Int, right: Int, bottom: Int) {
         canvasView.setPadding(left, 0, right, bottom)
@@ -118,7 +126,7 @@ class KothaKeyImeHostView(
         }
 
         canvasView.cancelAllActiveInput()
-        val palette = KothaKeyThemes.byId(currentConfig.themeId)
+        val palette = resolveCurrentPalette()
         val panelView: View = when (panel) {
             ImePanel.JUKTAKKHOR -> {
                 val p = juktakkhorPanel ?: JuktakkhorPanelView(
