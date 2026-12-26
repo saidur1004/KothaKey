@@ -11,6 +11,7 @@ enum class SuggestionKind {
     CALCULATOR,
     DATE_CHIP,
     UNDO,
+    VOICE_PASTE,
 }
 
 data class SuggestionItem(
@@ -54,29 +55,55 @@ interface SuggestionEngine {
  */
 class KothaKeySuggestionEngine : SuggestionEngine {
 
-    private val banglaByPhoneticKey: Map<String, List<LexiconEntry>>
-    private val banglaByConsonantSkeleton: Map<String, List<LexiconEntry>>
+    private val banglaByPhoneticKey = HashMap<String, MutableList<LexiconEntry>>()
+    private val banglaByConsonantSkeleton = HashMap<String, MutableList<LexiconEntry>>()
+    private val dynamicEnglishWords = ArrayList<LexiconEntry>(OfflineLexiconData.englishWords)
+    private val dynamicEnglishSet = HashSet<String>(OfflineLexiconData.englishWordSet)
     private val personalBoosts = HashMap<String, Int>()
 
     init {
-        val byKey = HashMap<String, MutableList<LexiconEntry>>()
-        val bySkel = HashMap<String, MutableList<LexiconEntry>>()
-
         for (entry in OfflineLexiconData.banglaWords) {
-            val pk = CasualRomanSkeleton.banglaToPhoneticKey(entry.word)
-            if (pk.isNotEmpty()) {
-                byKey.getOrPut(pk) { mutableListOf() }.add(entry)
-            }
-            val cs = CasualRomanSkeleton.banglaToConsonantSkeleton(entry.word)
-            if (cs.isNotEmpty()) {
-                bySkel.getOrPut(cs) { mutableListOf() }.add(entry)
+            indexBanglaEntry(entry)
+        }
+        sortBanglaIndices()
+    }
+
+    /**
+     * Loads additional permissive-licensed words from a KMP-clean KKLX binary ByteArray.
+     */
+    fun loadBinaryLexicon(bytes: ByteArray): Int {
+        val decoded = KothaKeyBinaryLexicon.decode(bytes)
+        if (decoded.isEmpty()) return 0
+        for (item in decoded) {
+            if (item.isEnglish) {
+                val lower = item.word.lowercase()
+                if (dynamicEnglishSet.add(lower)) {
+                    dynamicEnglishWords += LexiconEntry(lower, item.frequency)
+                }
+            } else {
+                indexBanglaEntry(LexiconEntry(item.word, item.frequency))
             }
         }
-        byKey.values.forEach { it.sortByDescending { e -> e.baseFrequency } }
-        bySkel.values.forEach { it.sortByDescending { e -> e.baseFrequency } }
+        sortBanglaIndices()
+        return decoded.size
+    }
 
-        banglaByPhoneticKey = byKey
-        banglaByConsonantSkeleton = bySkel
+    private fun indexBanglaEntry(entry: LexiconEntry) {
+        val pk = CasualRomanSkeleton.banglaToPhoneticKey(entry.word)
+        if (pk.isNotEmpty()) {
+            val list = banglaByPhoneticKey.getOrPut(pk) { mutableListOf() }
+            if (list.none { it.word == entry.word }) list.add(entry)
+        }
+        val cs = CasualRomanSkeleton.banglaToConsonantSkeleton(entry.word)
+        if (cs.isNotEmpty()) {
+            val list = banglaByConsonantSkeleton.getOrPut(cs) { mutableListOf() }
+            if (list.none { it.word == entry.word }) list.add(entry)
+        }
+    }
+
+    private fun sortBanglaIndices() {
+        banglaByPhoneticKey.values.forEach { it.sortByDescending { e -> e.baseFrequency } }
+        banglaByConsonantSkeleton.values.forEach { it.sortByDescending { e -> e.baseFrequency } }
     }
 
     override fun seedPersonalMemory(entries: Map<String, Int>) {
@@ -242,6 +269,20 @@ class KothaKeySuggestionEngine : SuggestionEngine {
             }
         }
 
+        // D2. Bangla suffix / inflection expansion (-গুলো, -রা, -এর, -তে, -কে, -এ, -টা, -টি, -ও, -ই)
+        val inflected = BanglaSuffixSupport.expandInflectedCandidates(lower) { stemRoman ->
+            val fromAlias = OfflineLexiconData.casualBanglaAliases[stemRoman].orEmpty()
+            if (fromAlias.isNotEmpty()) {
+                fromAlias
+            } else {
+                val spk = CasualRomanSkeleton.romanToPhoneticKey(stemRoman)
+                banglaByPhoneticKey[spk]?.map { it.word }.orEmpty()
+            }
+        }
+        inflected.forEachIndexed { idx, word ->
+            putCandidate(word, 2050 - (idx * 30))
+        }
+
         // E. Offline Date Chip for today / yesterday / tomorrow (আজ / গতকাল / আগামীকাল)
         val dateChip = if (today != null) {
             val targetDate = when {
@@ -263,7 +304,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         }
 
         // F. Zero-Regret Instant English Toggle Chip (always offer raw Roman when >= 2 ASCII letters)
-        val isKnownEnglish = OfflineLexiconData.englishWordSet.contains(lower)
+        val isKnownEnglish = dynamicEnglishSet.contains(lower)
         val englishToggleChip = if (rawQuery.length >= 2 && rawQuery.all { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' || it == '-' }) {
             val personalEn = (personalBoosts[rawQuery] ?: 0) * 80
             SuggestionItem(
@@ -314,7 +355,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
             if (isCapitalized && word.isNotEmpty()) word[0].uppercaseChar() + word.substring(1) else word
 
         // 1. Exact & prefix English matches
-        for (entry in OfflineLexiconData.englishWords) {
+        for (entry in dynamicEnglishWords) {
             if (entry.word == lower) {
                 val cased = applyCase(entry.word)
                 val bonus = (personalBoosts[entry.word] ?: 0) * 60
@@ -366,7 +407,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
 
         // 3. Optional Bangla Instant Toggle chip when typing a common Bangla casual word in English mode
         val banglaQuick = OfflineLexiconData.casualBanglaAliases[lower]?.firstOrNull()
-        val banglaChip = if (banglaQuick != null && !OfflineLexiconData.englishWordSet.contains(lower)) {
+        val banglaChip = if (banglaQuick != null && !dynamicEnglishSet.contains(lower)) {
             SuggestionItem(
                 text = banglaQuick,
                 score = 1600,

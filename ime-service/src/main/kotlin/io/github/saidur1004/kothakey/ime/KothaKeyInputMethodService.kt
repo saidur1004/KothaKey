@@ -1,20 +1,33 @@
 package io.github.saidur1004.kothakey.ime
 
 import android.content.BroadcastReceiver
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import io.github.saidur1004.kothakey.core.data.ClipboardRepository
 import io.github.saidur1004.kothakey.core.data.DirectBootStorageHelper
 import io.github.saidur1004.kothakey.core.data.KeyboardConfig
 import io.github.saidur1004.kothakey.core.data.KeyboardPreferencesRepository
 import io.github.saidur1004.kothakey.core.data.PersonalDictionaryRepository
+import io.github.saidur1004.kothakey.core.data.RecentEmojiRepository
+import io.github.saidur1004.kothakey.core.data.SnippetRepository
+import io.github.saidur1004.kothakey.core.data.db.ClipboardClipEntity
 import io.github.saidur1004.kothakey.engine.phonetic.InputMode
 import io.github.saidur1004.kothakey.engine.phonetic.KothaKeyPhoneticEngine
 import io.github.saidur1004.kothakey.engine.suggestions.KothaKeySuggestionEngine
@@ -31,17 +44,30 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * KothaKey core InputMethodService (Phase 3 Hardened Baseline).
+ * KothaKey core InputMethodService (Phase 4: Fixed-Height Utility Panels, OTP-Safe Clipboard,
+ * Quick Snippets, Offline Emoji Picker, Visual Juktakkhor, Dual-Mode Zero-Permission Voice Bridge).
  */
-class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.KeyboardActionListener {
+class KothaKeyInputMethodService :
+    InputMethodService(),
+    KothaKeyCanvasView.KeyboardActionListener,
+    KothaKeyImeHostView.PanelCallbacks {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     private lateinit var preferencesRepository: KeyboardPreferencesRepository
     private lateinit var personalDictionaryRepository: PersonalDictionaryRepository
+    private lateinit var clipboardRepository: ClipboardRepository
+    private lateinit var snippetRepository: SnippetRepository
+    private lateinit var recentEmojiRepository: RecentEmojiRepository
+
     private val suggestionEngine = KothaKeySuggestionEngine()
     private val safeInputConnection = SafeInputConnection { currentInputConnection }
+    private val panelStateMachine = ImePanelStateMachine()
 
-    private var keyboardView: KothaKeyCanvasView? = null
+    private var hostView: KothaKeyImeHostView? = null
+    private val keyboardView: KothaKeyCanvasView? get() = hostView?.canvasView
+
     private var currentPolicy: EditorPolicy = EditorSecurityGuard.evaluate(null)
     private var preferredLanguageMode: InputMode = InputMode.BANGLA_PHONETIC
     private var activeInputMode: InputMode = InputMode.BANGLA_PHONETIC
@@ -57,12 +83,36 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
 
     private var isCollectingStores: Boolean = false
     private var userUnlockReceiver: BroadcastReceiver? = null
+    private var clipboardManager: ClipboardManager? = null
+    private var clipboardListenerRegistered: Boolean = false
     private var expectingComposingSelectionCallback: Boolean = false
+    private var backInvokedCallback: Any? = null
+    private var backCallbackRegistered: Boolean = false
+
+    private val clearStatusHintRunnable = Runnable {
+        keyboardView?.setTemporaryStatusHint(null)
+    }
+
+    private val primaryClipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        handlePrimaryClipChanged()
+    }
 
     override fun onCreate() {
         super.onCreate()
         preferencesRepository = KeyboardPreferencesRepository(applicationContext)
         personalDictionaryRepository = PersonalDictionaryRepository(applicationContext)
+        clipboardRepository = ClipboardRepository(applicationContext)
+        snippetRepository = SnippetRepository(applicationContext)
+        recentEmojiRepository = RecentEmojiRepository(applicationContext)
+
+        // Optional binary lexicon drop-in loader (runs asynchronously, zero startup block)
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                assets.open(BINARY_LEXICON_ASSET_NAME).use { it.readBytes() }
+            }.onSuccess { bytes ->
+                suggestionEngine.loadBinaryLexicon(bytes)
+            }
+        }
 
         if (DirectBootStorageHelper.isUserUnlocked(applicationContext)) {
             startCollectingStores()
@@ -74,6 +124,7 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
     private fun startCollectingStores() {
         if (isCollectingStores) return
         isCollectingStores = true
+
         serviceScope.launch {
             preferencesRepository.configFlow.collect { config ->
                 applyConfig(config)
@@ -84,6 +135,78 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
                 suggestionEngine.seedPersonalMemory(personalDictionaryRepository.currentBoostSnapshot)
             }
         }
+        serviceScope.launch {
+            clipboardRepository.observeClips().collect { clips ->
+                hostView?.updateClipboardData(clips)
+            }
+        }
+        serviceScope.launch {
+            snippetRepository.observeSnippets().collect { snippets ->
+                hostView?.updateSnippetsData(snippets)
+            }
+        }
+        serviceScope.launch {
+            recentEmojiRepository.observeRecent().collect { recent ->
+                hostView?.updateRecentEmojis(recent)
+            }
+        }
+
+        registerClipboardListenerSafely()
+    }
+
+    private fun registerClipboardListenerSafely() {
+        if (clipboardListenerRegistered) return
+        if (!DirectBootStorageHelper.isUserUnlocked(applicationContext)) return
+        runCatching {
+            val cm = getSystemService(ClipboardManager::class.java) ?: return
+            clipboardManager = cm
+            cm.addPrimaryClipChangedListener(primaryClipListener)
+            clipboardListenerRegistered = true
+        }
+    }
+
+    private fun unregisterClipboardListenerSafely() {
+        if (!clipboardListenerRegistered) return
+        runCatching {
+            clipboardManager?.removePrimaryClipChangedListener(primaryClipListener)
+        }
+        clipboardListenerRegistered = false
+        clipboardManager = null
+    }
+
+    private fun handlePrimaryClipChanged() {
+        val config = preferencesRepository.currentSnapshot
+        if (!config.clipboardHistoryEnabled) return
+        if (currentPolicy.isSensitiveField || currentPolicy.disableClipboardHistory) return
+        if (!DirectBootStorageHelper.isUserUnlocked(applicationContext)) return
+
+        val clip = runCatching { clipboardManager?.primaryClip }.getOrNull() ?: return
+        if (clip.itemCount <= 0) return
+
+        val description = clip.description
+        val isMarkedSensitive = isClipDescriptionSensitive(description)
+        if (isMarkedSensitive) return
+
+        val text = runCatching { clip.getItemAt(0)?.coerceToText(applicationContext) }.getOrNull()
+        if (text.isNullOrBlank()) return
+
+        serviceScope.launch(Dispatchers.IO) {
+            clipboardRepository.saveClip(
+                rawText = text,
+                isSystemMarkedSensitive = false,
+                otpHeuristicEnabled = config.clipboardOtpHeuristicSkip,
+                autoExpireHours = config.clipboardAutoExpireHours,
+                nowEpochMs = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    private fun isClipDescriptionSensitive(description: ClipDescription?): Boolean {
+        val extras = description?.extras ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false)) return true
+        }
+        return extras.getBoolean("android.content.extra.IS_SENSITIVE", false)
     }
 
     private fun registerUserUnlockReceiver() {
@@ -112,22 +235,29 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
     }
 
     override fun onCreateInputView(): View {
-        val view = KothaKeyCanvasView(this, this)
-        keyboardView = view
+        val host = KothaKeyImeHostView(this, this, this)
+        hostView = host
         applyConfig(preferencesRepository.currentSnapshot)
+        host.updateClipboardData(clipboardRepository.currentClipsSnapshot)
+        host.updateSnippetsData(snippetRepository.currentSnippetsSnapshot)
+        host.updateRecentEmojis(recentEmojiRepository.currentRecentSnapshot)
 
-        ViewCompat.setOnApplyWindowInsetsListener(view) { v, windowInsets ->
+        ViewCompat.setOnApplyWindowInsetsListener(host) { _, windowInsets ->
             val navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            v.setPadding(navInsets.left, 0, navInsets.right, navInsets.bottom)
+            host.setInsetsPadding(navInsets.left, navInsets.right, navInsets.bottom)
             windowInsets
         }
-        return view
+        return host
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        val preservedRaw = if (restarting && rawWordBuffer.isNotEmpty()) rawWordBuffer.toString() else ""
         currentPolicy = EditorSecurityGuard.evaluate(info)
         safeInputConnection.resetTracking()
+        panelStateMachine.resetToKeyboard()
+        hostView?.setSensitiveField(currentPolicy.isSensitiveField)
+        showPanelWithBackSync(ImePanel.KEYBOARD)
         resetWordState()
         expectingComposingSelectionCallback = false
 
@@ -152,11 +282,120 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
             sensitiveField = currentPolicy.isSensitiveField,
             shouldAutoCap = shouldAutoCap,
         )
+
+        // Preserve composing word across Portrait <-> Landscape / Split-Screen restarts
+        if (preservedRaw.isNotEmpty() && !currentPolicy.isSensitiveField && !currentPolicy.disableComposing) {
+            rawWordBuffer.append(preservedRaw)
+            renderComposingAndSuggestions()
+        }
+
+        // Resolve any staged VoiceBridge transcript safely (20s TTL + target field check + password block)
+        resolvePendingVoiceCommit(info)
+    }
+
+    private fun resolvePendingVoiceCommit(info: EditorInfo?) {
+        val nowMs = SystemClock.uptimeMillis()
+        when (
+            val resolution = PendingVoiceCommitStore.resolveForField(
+                packageName = info?.packageName,
+                fieldId = info?.fieldId ?: 0,
+                inputType = info?.inputType ?: 0,
+                isSensitiveField = currentPolicy.isSensitiveField,
+                nowMs = nowMs,
+            )
+        ) {
+            VoiceCommitResolution.None -> Unit
+            VoiceCommitResolution.BlockedSensitive -> {
+                showTemporaryStatusHint("Voice paste blocked in Password/Sensitive field")
+            }
+            is VoiceCommitResolution.AutoInsert -> {
+                val payload = "${resolution.text} "
+                undoTracker.recordUndo(
+                    insertedLength = payload.length,
+                    restoreText = "",
+                    nowMs = nowMs,
+                    selfEditCallbacks = 1,
+                )
+                safeInputConnection.commitText(payload, 1)
+                lastCommittedWord = resolution.text
+                showIdleStripWithUndoAndBigrams()
+            }
+            is VoiceCommitResolution.ShowPasteChip -> {
+                val preview = if (resolution.text.length > 26) {
+                    resolution.text.take(25) + "…"
+                } else {
+                    resolution.text
+                }
+                keyboardView?.setSuggestions(
+                    listOf(
+                        SuggestionItem(
+                            text = preview,
+                            score = 10_000,
+                            kind = SuggestionKind.VOICE_PASTE,
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        hostView?.applyConfig(preferencesRepository.currentSnapshot)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && panelStateMachine.activePanel != ImePanel.KEYBOARD) {
+            event?.startTracking()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && panelStateMachine.onBackPressed()) {
+            showPanelWithBackSync(ImePanel.KEYBOARD)
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun showPanelWithBackSync(panel: ImePanel) {
+        hostView?.showPanel(panel)
+        syncPredictiveBackCallback(panel != ImePanel.KEYBOARD)
+    }
+
+    private fun syncPredictiveBackCallback(activeSubPanel: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val dispatcher = window?.window?.onBackInvokedDispatcher ?: return
+        if (activeSubPanel) {
+            if (!backCallbackRegistered) {
+                val cb = OnBackInvokedCallback {
+                    if (panelStateMachine.onBackPressed()) {
+                        showPanelWithBackSync(ImePanel.KEYBOARD)
+                    }
+                }
+                backInvokedCallback = cb
+                runCatching {
+                    dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
+                    backCallbackRegistered = true
+                }
+            }
+        } else if (backCallbackRegistered) {
+            val cb = backInvokedCallback as? OnBackInvokedCallback
+            if (cb != null) {
+                runCatching { dispatcher.unregisterOnBackInvokedCallback(cb) }
+            }
+            backCallbackRegistered = false
+            backInvokedCallback = null
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         finishComposingIfActive(recordLearning = false)
         undoTracker.clear()
+        panelStateMachine.resetToKeyboard()
+        showPanelWithBackSync(ImePanel.KEYBOARD)
         keyboardView?.cancelAllActiveInput()
         super.onFinishInputView(finishingInput)
     }
@@ -164,8 +403,15 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
     override fun onWindowHidden() {
         finishComposingIfActive(recordLearning = false)
         undoTracker.clear()
+        panelStateMachine.resetToKeyboard()
+        showPanelWithBackSync(ImePanel.KEYBOARD)
         keyboardView?.cancelAllActiveInput()
         super.onWindowHidden()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        hostView?.trimMemory()
     }
 
     override fun onUpdateSelection(
@@ -217,6 +463,131 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
             keyboardView?.syncAutoCapitalization(safeInputConnection.shouldAutoCapitalizeSentence())
         }
     }
+
+    // --- Toolbar & Panel Actions ---
+
+    override fun onToolbarAction(action: ToolbarAction) {
+        when (action) {
+            ToolbarAction.OPEN_JUKTAKKHOR -> toggleUtilityPanel(ImePanel.JUKTAKKHOR)
+            ToolbarAction.OPEN_EMOJI -> toggleUtilityPanel(ImePanel.EMOJI)
+            ToolbarAction.OPEN_CLIPBOARD -> {
+                if (currentPolicy.isSensitiveField || currentPolicy.disableClipboardHistory) {
+                    showTemporaryStatusHint("Clipboard locked in Password/Sensitive field")
+                    return
+                }
+                serviceScope.launch(Dispatchers.IO) { clipboardRepository.purgeExpired() }
+                toggleUtilityPanel(ImePanel.CLIPBOARD)
+            }
+            ToolbarAction.OPEN_SNIPPETS -> {
+                if (currentPolicy.isSensitiveField) {
+                    showTemporaryStatusHint("Snippets hidden in Password/Sensitive field")
+                    return
+                }
+                toggleUtilityPanel(ImePanel.SNIPPETS)
+            }
+            ToolbarAction.TOGGLE_DIGIT_MODE -> {
+                val nextBengali = !preferencesRepository.currentSnapshot.bengaliDigitsByDefault
+                serviceScope.launch {
+                    preferencesRepository.updateConfig { it.copy(bengaliDigitsByDefault = nextBengali) }
+                }
+                showTemporaryStatusHint(if (nextBengali) "Digits: বাংলা (০–৯)" else "Digits: English (0–9)")
+            }
+            ToolbarAction.LAUNCH_VOICE -> {
+                launchVoice(preferencesRepository.currentSnapshot.defaultVoiceLocale)
+            }
+            ToolbarAction.OPEN_SETTINGS -> openCompanionApp()
+        }
+    }
+
+    override fun onVoiceLocaleSelected(locale: String) {
+        serviceScope.launch {
+            preferencesRepository.updateConfig { it.copy(defaultVoiceLocale = locale) }
+        }
+        launchVoice(locale)
+    }
+
+    private fun launchVoice(locale: String) {
+        if (currentPolicy.isSensitiveField) {
+            showTemporaryStatusHint("Voice input disabled in Password/Sensitive field")
+            return
+        }
+        finishComposingIfActive(recordLearning = false)
+        when (val result = VoiceInputHelper.launchVoiceInput(this, locale, currentInputEditorInfo)) {
+            is VoiceLaunchResult.LaunchedBridge -> {
+                showTemporaryStatusHint("Listening ($locale) via System Speech…")
+            }
+            VoiceLaunchResult.SwitchedToVoiceIme -> Unit
+            is VoiceLaunchResult.Unavailable -> {
+                showTemporaryStatusHint(result.guidanceMessage)
+            }
+        }
+    }
+
+    private fun toggleUtilityPanel(target: ImePanel) {
+        finishComposingIfActive(recordLearning = false)
+        val next = panelStateMachine.togglePanel(target, currentPolicy.isSensitiveField)
+        showPanelWithBackSync(next)
+    }
+
+    private fun openCompanionApp() {
+        runCatching {
+            val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (intent != null) {
+                startActivity(intent)
+            }
+        }
+    }
+
+    override fun onPanelInsertText(text: String) {
+        if (text.isEmpty()) return
+        finishComposingIfActive(recordLearning = false)
+        safeInputConnection.commitText(text, 1)
+    }
+
+    override fun onPanelEmojiSelected(emoji: String) {
+        if (emoji.isEmpty()) return
+        finishComposingIfActive(recordLearning = false)
+        safeInputConnection.commitText(emoji, 1)
+        if (!currentPolicy.disableLearning && !currentPolicy.isSensitiveField) {
+            serviceScope.launch(Dispatchers.IO) {
+                recentEmojiRepository.recordEmoji(emoji, System.currentTimeMillis())
+            }
+        }
+    }
+
+    override fun onPanelClipboardPinToggle(clip: ClipboardClipEntity) {
+        val expireHours = preferencesRepository.currentSnapshot.clipboardAutoExpireHours
+        serviceScope.launch(Dispatchers.IO) {
+            clipboardRepository.togglePin(clip, expireHours, System.currentTimeMillis())
+        }
+    }
+
+    override fun onPanelClipboardDelete(id: Long) {
+        serviceScope.launch(Dispatchers.IO) {
+            clipboardRepository.deleteClip(id)
+        }
+    }
+
+    override fun onPanelClipboardClearAll() {
+        serviceScope.launch(Dispatchers.IO) {
+            clipboardRepository.clearAll()
+        }
+    }
+
+    override fun onPanelOpenSnippetManager() {
+        panelStateMachine.resetToKeyboard()
+        showPanelWithBackSync(ImePanel.KEYBOARD)
+        openCompanionApp()
+    }
+
+    override fun onPanelCloseRequested() {
+        panelStateMachine.resetToKeyboard()
+        showPanelWithBackSync(ImePanel.KEYBOARD)
+    }
+
+    // --- Core Typing Actions ---
 
     override fun onCommitText(text: String) {
         if (text.isEmpty()) return
@@ -303,7 +674,7 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
             }
         }
 
-        // 4. General punctuation / digits / symbols (e.g., । right after https://kothakey.io)
+        // 4. General punctuation / digits / symbols
         finishComposingIfActive(recordLearning = false)
         safeInputConnection.commitText(text, 1)
         lastAutoInsertedSpace = false
@@ -318,10 +689,31 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
 
         val nowMs = SystemClock.uptimeMillis()
 
+        if (item.kind == SuggestionKind.VOICE_PASTE) {
+            val fullText = PendingVoiceCommitStore.consumePasteChip(nowMs)
+            if (!fullText.isNullOrEmpty()) {
+                val payload = "$fullText "
+                undoTracker.recordUndo(
+                    insertedLength = payload.length,
+                    restoreText = "",
+                    nowMs = nowMs,
+                    selfEditCallbacks = 1,
+                )
+                safeInputConnection.commitText(payload, 1)
+                lastCommittedWord = fullText
+                showIdleStripWithUndoAndBigrams()
+            } else {
+                keyboardView?.setSuggestions(emptyList())
+            }
+            return
+        }
+
         if (item.kind == SuggestionKind.UNDO) {
             val undo = undoTracker.consumeIfValid(nowMs) ?: return
             if (safeInputConnection.deleteExactCharsBeforeCursor(undo.insertedLength)) {
-                safeInputConnection.commitText(undo.restoreText, 1)
+                if (undo.restoreText.isNotEmpty()) {
+                    safeInputConnection.commitText(undo.restoreText, 1)
+                }
             }
             lastAutoInsertedSpace = false
             canDoubleSpaceConvert = false
@@ -440,7 +832,7 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
 
     override fun onLanguageToggleRequested() {
         if (currentPolicy.forceEnglishAscii || currentPolicy.disableComposing) {
-            keyboardView?.setTemporaryStatusHint("English locked (Sensitive / Email / URI)")
+            showTemporaryStatusHint("English locked (Sensitive / Email / URI)")
             return
         }
 
@@ -457,10 +849,15 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
         syncEnglishAutoCapIfApplicable()
     }
 
+    private fun showTemporaryStatusHint(message: String) {
+        mainHandler.removeCallbacks(clearStatusHintRunnable)
+        keyboardView?.setTemporaryStatusHint(message)
+        mainHandler.postDelayed(clearStatusHintRunnable, 3_200L)
+    }
+
     private fun shouldComposeChar(ch: Char): Boolean {
         val currentRaw = rawWordBuffer.toString()
 
-        // Inline calculator trigger & continuation: =250*4+100 or =২৫০*৪+১০০
         if (currentRaw.isEmpty() && ch == '=') return true
         if (currentRaw.startsWith("=")) {
             return ch in '0'..'9' || ch in '\u09E6'..'\u09EF' || ch == '.' ||
@@ -468,7 +865,6 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
                 ch == '(' || ch == ')' || ch == '×' || ch == '÷'
         }
 
-        // URL / Email / @mention / #hashtag / IP / localhost trigger & continuation
         if (currentRaw.isEmpty() && (ch == '@' || ch == '#')) return true
         if (currentRaw.isNotEmpty() &&
             (SmartTokenGuard.shouldForceRawEnglish(currentRaw) ||
@@ -486,7 +882,6 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
                 ch == '-' || ch == '_' || ch == '?' || ch == '=' || ch == '&'
         }
         if (currentRaw.isNotEmpty() && (ch == '@' || ch == '.' || ch == '/')) {
-            // Allow '.' / '@' mid-word for domains (example.com), file.pdf, and emails (a.b@c.com)
             if (ch == '@' || (ch == '.' && currentRaw.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' || it == '.' })) {
                 return true
             }
@@ -608,16 +1003,23 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
     }
 
     private fun applyConfig(config: KeyboardConfig) {
-        keyboardView?.applyConfig(config)
+        hostView?.applyConfig(config)
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(clearStatusHintRunnable)
+        syncPredictiveBackCallback(false)
         finishComposingIfActive(recordLearning = false)
         undoTracker.clear()
         keyboardView?.cancelAllActiveInput()
+        unregisterClipboardListenerSafely()
         unregisterUserUnlockReceiver()
         serviceScope.cancel()
-        keyboardView = null
+        hostView = null
         super.onDestroy()
+    }
+
+    companion object {
+        private const val BINARY_LEXICON_ASSET_NAME = "kothakey_lexicon.kklx"
     }
 }

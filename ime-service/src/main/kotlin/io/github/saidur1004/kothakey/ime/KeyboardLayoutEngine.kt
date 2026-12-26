@@ -222,9 +222,9 @@ object KeyboardLayoutEngine {
         page: KeyboardPage,
     ): Float {
         val clampedScale = heightScale.coerceIn(0.8f, 1.3f)
-        val toolbarDp = if (isLandscape) 30f else 36f
-        val baseRowDp = if (isLandscape) 40f else 52f
-        val numRowDp = if (isLandscape) 32f else 38f
+        val toolbarDp = if (isLandscape) 32f else 38f
+        val baseRowDp = if (isLandscape) 38f else 52f
+        val numRowDp = if (isLandscape) 30f else 38f
         val hasExtraNumberRow = page == KeyboardPage.ALPHA_QWERTY && showNumberRow
         val verticalPaddingDp = 10f
 
@@ -232,7 +232,9 @@ object KeyboardLayoutEngine {
             (if (hasExtraNumberRow) numRowDp * clampedScale else 0f) +
             verticalPaddingDp
 
-        return (toolbarDp + keyAreaDp) * density
+        val totalDp = toolbarDp + keyAreaDp
+        val cappedDp = if (isLandscape) totalDp.coerceAtMost(220f) else totalDp
+        return cappedDp * density
     }
 
     fun computeKeyRects(

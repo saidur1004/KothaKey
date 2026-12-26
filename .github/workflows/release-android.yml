@@ -48,15 +48,15 @@ jobs:
       - name: Run Unit Tests, Lint & Assemble Debug APK
         run: ./gradlew testDebugUnitTest test lint assembleDebug --no-daemon
 
-      - name: Privacy Audit (Merged Manifest must have ZERO INTERNET permission)
+      - name: Privacy Audit (Merged Manifest must have ZERO network/audio/vibrate/contacts permissions)
         run: |
           MANIFEST="app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml"
           test -f "$MANIFEST"
-          if grep -E "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|READ_CONTACTS)" "$MANIFEST"; then
+          if grep -E "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|READ_CONTACTS|RECORD_AUDIO|VIBRATE)" "$MANIFEST"; then
             echo "ERROR: Unauthorized permission found in merged manifest!"
             exit 1
           fi
-          echo "PASS: Merged manifest contains zero network/contacts permissions."
+          echo "PASS: Merged manifest contains zero network/audio/vibrate/contacts permissions."
 
       - name: 16 KB Page Size Alignment Audit (zipalign)
         run: |

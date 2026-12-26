@@ -56,24 +56,26 @@ KothaKey preserves Bangladeshi Avro Phonetic muscle memory via a **100% clean-ro
 - [x] Optional Bangla phonetic key hints (lowercase + shifted) & Bengali digits (`০–৯`) toggle
 - [x] 891 cross-platform Golden Test Vectors (`golden_phonetic_vectors.json`) + `<1ms` per-keystroke benchmark (~0.001ms avg)
 
-### Phase 3 — Smart Offline Bangla/English Engine & Avro-Superior Features *(Built on `dev` → `v0.3.0-alpha.1`, Pending Phone Verification)*
+### Phase 3 — Smart Offline Bangla/English Engine & Avro-Superior Features *(Approved, Hardened & Merged to `main` — `v0.3.0-alpha.1`)*
 - [x] License-verified clean-room compact offline Bangla & English lexicon (`THIRD_PARTY_NOTICES.md`, zero GPL/MPL, `<50 KB` footprint)
 - [x] **Casual-Roman Skeleton Index** (`amra`→`আমরা`, `hothat`→`হঠাৎ`, `chad`→`চাঁদ`, `dukkho`→`দুঃখ`, `brahmonbaria`→`ব্রাহ্মণবাড়িয়া`, `biggan`→`বিজ্ঞান`, `shringkhola`→`শৃঙ্খলা`, `valobashi`→`ভালোবাসি`) + Ambiguity pairs (`ভালো`/`ভাল`, `করি`/`কড়ি`, `তার`/`তাঁর`, `পড়ো`/`পরো`)
 - [x] **Zero-Regret Instant Word Toggle** (1-tap `EN` chip in Bangla mode for `hello`/`office`/`pdf` + optional `বাং` chip in English mode)
 - [x] **Adaptive Personal Spelling Memory** (Room `user_words` with `@Volatile` snapshot, strictly disabled in Password/Incognito & Direct Boot pre-unlock, view/delete UI in `:app`)
 - [x] **Lightweight Offline Bigram Next-Word Prediction** (`আসসালামু`→`আলাইকুম`, `কেমন`→`আছেন`/`আছো`, `ভালো`→`আছি`/`লাগে`, `thank`→`you`)
-- [x] **URL / Email / `@mention` Auto-English Guard** (`https://`, `www.`, `@gmail`, `@handle` automatically preserve raw ASCII for that token)
-- [x] **Smart Punctuation & Transient Undo Chip** (double-space → `। ` / `. `, pre-punctuation space auto-trim, 1-tap `↩ Undo` chip)
-- [x] **Inline Pure-Kotlin Offline Calculator (`=250*4+100` → `১১০০` / `1100`) & Offline Date Chip (`aj`/`today`)**
+- [x] **URL / Email / `@mention` / `#hashtag` / IP / `localhost` Auto-English Guard** + configurable Double-Space toggle
+- [x] **Smart Punctuation & Self-Edit-Guarded Undo Chip** (double-space → `। ` / `. `, pre-punctuation space auto-trim, 1-tap `↩ Undo` chip with 9s TTL)
+- [x] **Inline Pure-Kotlin Offline Calculator (`=২৫০*৪+১০০` / `=0.1+0.2` → `0.3`) & Offline Date Chips (`aj`/`gotokal`/`agamikal`)**
 - [x] Fixed-height anti-jitter Canvas Suggestion Bar with deterministic width ellipsizing (HeliBoard #2965 guard)
 
-### Phase 4 — Productivity Drawers, Clipboard & Offline Tools (v1.0 Complete)
-- [ ] Visual Juktakkhor (`ক্ষ`/`জ্ঞ`/`র‍্য`/`হ্ম`/`ঞ্জ`) Quick Drawer
-- [ ] 1-Tap `১২৩ ↔ 123` digit toggle right in the Quick Access Toolbar + `৳` / `।` shortcuts
-- [ ] OTP-Safe Ephemeral & Pinned Local Clipboard History (`EXTRA_IS_SENSITIVE` guard) + Quick Snippets Vault
-- [ ] Offline Emoji Picker (`androidx.emoji2`)
-- [ ] Zero-Internet System Voice IME Handoff button (`switchToNextInputMethod` / system speech intent)
-- [ ] In-app searchable Phonetic Cheat-Sheet
+### Phase 4 — Rich Utility Panels, Voice Bridge & Lexicon Scaling *(Built on `dev` → `v0.4.0-alpha.1`, Pending Phone Verification)*
+- [x] Fixed-Height IME Panel State Machine (`KEYBOARD | JUKTAKKHOR | EMOJI | CLIPBOARD | SNIPPETS`) with lazy panel inflation, `onTrimMemory()` release, and Android 8–16 Predictive Back handling
+- [x] Visual Juktakkhor & Kar-Fola Quick Drawer (57 tiles across 4 categories with phonetic hints `kSh`, `jNG`, `rZ`...)
+- [x] 1-Tap `১২৩ ↔ 123` digit toggle right in the Quick Access Toolbar + clamped `fontScale` (`0.85–1.5`) & landscape height cap
+- [x] OTP-Safe Ephemeral & Pinned Local Clipboard Manager (`EXTRA_IS_SENSITIVE` + OTP/PIN/Card/JWT heuristic, UTF-16 surrogate-pair-safe 8 KB cap, 60-item cap, auto-expire, 1-tap `০–৯↔0–9` converter) + explicit Room `v1→v2` Migration
+- [x] Personal Quick Snippets Vault (`:app` Manager + IME `⚡` panel, hidden in Password/Incognito)
+- [x] Lightweight Offline Emoji Picker (103 emojis, bilingual Bangla/English in-panel search, `Paint.hasGlyph()` anti-tofu filter, Recent Emojis)
+- [x] Dual-Mode Zero-Permission Bangla-English Voice Typing Bridge (`VoiceBridgeActivity` + `PendingVoiceCommitStore` 20s TTL/field-match/password-block + Voice IME fallback + Companion Privacy Center & Panic Clear)
+- [x] KMP-Clean `KKLX` Binary Lexicon Reader + dev-only license-enforcing `:tools-lexicon-builder` CLI + Bangla Suffix Support (`-গুলো`, `-রা`, `-এর`, `-তে`, `-কে`, `-এ`, `-টা`, `-টি`, `-ও`, `-ই`)
 
 ### Phase 5 — Theme Studio, Multi-OEM Profiling & Play Store Launch (v1.0 Release)
 - [ ] Bangla-Balanced Theme Studio (custom colors, typography metrics) + Android 12+ Material You dynamic option

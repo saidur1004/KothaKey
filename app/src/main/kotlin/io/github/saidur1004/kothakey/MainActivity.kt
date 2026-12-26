@@ -13,7 +13,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -51,8 +51,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,9 +77,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.saidur1004.kothakey.core.data.ClipboardRepository
 import io.github.saidur1004.kothakey.core.data.KeyboardConfig
 import io.github.saidur1004.kothakey.core.data.KeyboardPreferencesRepository
 import io.github.saidur1004.kothakey.core.data.PersonalDictionaryRepository
+import io.github.saidur1004.kothakey.core.data.RecentEmojiRepository
+import io.github.saidur1004.kothakey.core.data.SnippetRepository
+import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
 import io.github.saidur1004.kothakey.core.data.db.UserWordEntity
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
@@ -87,17 +93,34 @@ import io.github.saidur1004.kothakey.ui.theme.KothaKeyAppTheme
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+private enum class PanicClearTarget(val title: String, val description: String) {
+    CLIPBOARD("Clear Clipboard History?", "All saved and pinned clipboard entries will be permanently deleted."),
+    MEMORY("Clear Personal Spelling Memory?", "All locally learned words and ranking boosts will be erased."),
+    EMOJIS("Clear Recent Emojis?", "Your recent emoji history will be reset."),
+    ALL("Clear All Local Data?", "Clipboard clips, personal spelling memory, recent emojis, and saved snippets will all be permanently deleted."),
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val repository = KeyboardPreferencesRepository(applicationContext)
         val dictionaryRepository = PersonalDictionaryRepository(applicationContext)
+        val clipboardRepository = ClipboardRepository(applicationContext)
+        val snippetRepository = SnippetRepository(applicationContext)
+        val recentEmojiRepository = RecentEmojiRepository(applicationContext)
 
         setContent {
             val config by repository.configFlow.collectAsState(initial = KeyboardConfig())
             val learnedWords by dictionaryRepository.observeLearnedWords(100)
                 .collectAsState(initial = emptyList())
+            val snippets by snippetRepository.observeSnippets()
+                .collectAsState(initial = emptyList())
+            val clips by clipboardRepository.observeClips()
+                .collectAsState(initial = emptyList())
+            val recentEmojis by recentEmojiRepository.observeRecent()
+                .collectAsState(initial = emptyList())
+
             val palette = remember(config.themeId) { KothaKeyThemes.byId(config.themeId) }
             val scope = rememberCoroutineScope()
 
@@ -118,6 +141,9 @@ class MainActivity : ComponentActivity() {
                     KothaKeyCompanionScreen(
                         config = config,
                         learnedWords = learnedWords,
+                        snippets = snippets,
+                        clipboardCount = clips.size,
+                        recentEmojiCount = recentEmojis.size,
                         palette = palette,
                         onUpdateConfig = { transform ->
                             scope.launch { repository.updateConfig(transform) }
@@ -125,14 +151,43 @@ class MainActivity : ComponentActivity() {
                         onSelectTheme = { id ->
                             scope.launch { repository.setTheme(id) }
                         },
+                        onSaveSnippet = { label, content ->
+                            scope.launch { snippetRepository.saveSnippet(label = label, content = content) }
+                        },
+                        onToggleSnippetPin = { snippet ->
+                            scope.launch { snippetRepository.togglePin(snippet) }
+                        },
+                        onDeleteSnippet = { id ->
+                            scope.launch { snippetRepository.deleteSnippet(id) }
+                        },
                         onDeleteLearnedWord = { word ->
                             scope.launch { dictionaryRepository.deleteWord(word) }
                         },
-                        onClearLearnedWords = {
-                            scope.launch { dictionaryRepository.clearAll() }
+                        onPanicClear = { target ->
+                            scope.launch {
+                                when (target) {
+                                    PanicClearTarget.CLIPBOARD -> clipboardRepository.clearAll()
+                                    PanicClearTarget.MEMORY -> dictionaryRepository.clearAll()
+                                    PanicClearTarget.EMOJIS -> recentEmojiRepository.clearAll()
+                                    PanicClearTarget.ALL -> {
+                                        clipboardRepository.clearAll()
+                                        dictionaryRepository.clearAll()
+                                        recentEmojiRepository.clearAll()
+                                        snippetRepository.clearAll()
+                                    }
+                                }
+                            }
                         },
                         onOpenInputSettings = {
-                            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                            runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                        },
+                        onOpenVoiceSettings = {
+                            val opened = runCatching {
+                                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+                            }.isSuccess
+                            if (!opened) {
+                                runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                            }
                         },
                         onShowInputMethodPicker = {
                             val imm = getSystemService(InputMethodManager::class.java)
@@ -149,18 +204,26 @@ class MainActivity : ComponentActivity() {
 private fun KothaKeyCompanionScreen(
     config: KeyboardConfig,
     learnedWords: List<UserWordEntity>,
+    snippets: List<SnippetEntity>,
+    clipboardCount: Int,
+    recentEmojiCount: Int,
     palette: KothaKeyColorPalette,
     onUpdateConfig: ((KeyboardConfig) -> KeyboardConfig) -> Unit,
     onSelectTheme: (KothaKeyThemeId) -> Unit,
+    onSaveSnippet: (String, String) -> Unit,
+    onToggleSnippetPin: (SnippetEntity) -> Unit,
+    onDeleteSnippet: (Long) -> Unit,
     onDeleteLearnedWord: (String) -> Unit,
-    onClearLearnedWords: () -> Unit,
+    onPanicClear: (PanicClearTarget) -> Unit,
     onOpenInputSettings: () -> Unit,
+    onOpenVoiceSettings: () -> Unit,
     onShowInputMethodPicker: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var isImeEnabled by remember { mutableStateOf(false) }
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Sandbox & Setup, 1 = Appearance & Controls
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Sandbox, 1 = Controls, 2 = Vault & Privacy
+    var pendingClearTarget by remember { mutableStateOf<PanicClearTarget?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -174,6 +237,32 @@ private fun KothaKeyCompanionScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    pendingClearTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingClearTarget = null },
+            containerColor = Color(palette.appSurface),
+            titleContentColor = Color(palette.primaryText),
+            textContentColor = Color(palette.secondaryText),
+            title = { Text(target.title, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = { Text(target.description, fontSize = 13.sp, lineHeight = 18.sp) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onPanicClear(target)
+                        pendingClearTarget = null
+                    },
+                ) {
+                    Text("Delete", color = Color(palette.accent), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingClearTarget = null }) {
+                    Text("Cancel", color = Color(palette.secondaryText))
+                }
+            },
+        )
     }
 
     Column(
@@ -200,7 +289,7 @@ private fun KothaKeyCompanionScreen(
                     color = Color(palette.primaryText),
                 )
                 Text(
-                    text = "Phase 3 • Smart Offline Bangla/EN Engine",
+                    text = "Phase 4 • Panels, Clipboard, Emoji & Voice",
                     fontSize = 12.sp,
                     color = Color(palette.secondaryText),
                 )
@@ -231,7 +320,7 @@ private fun KothaKeyCompanionScreen(
             }
         }
 
-        // Minimal Segmented Tab Bar
+        // Minimal 3-Tab Segmented Bar
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -240,54 +329,82 @@ private fun KothaKeyCompanionScreen(
         ) {
             Row(modifier = Modifier.padding(4.dp)) {
                 SegmentedTabItem(
-                    label = "Setup & Sandbox",
+                    label = "Sandbox",
                     selected = activeTab == 0,
                     palette = palette,
                     modifier = Modifier.weight(1f),
                     onClick = { activeTab = 0 },
                 )
                 SegmentedTabItem(
-                    label = "Themes & Controls",
+                    label = "Controls",
                     selected = activeTab == 1,
                     palette = palette,
                     modifier = Modifier.weight(1f),
                     onClick = { activeTab = 1 },
                 )
+                SegmentedTabItem(
+                    label = "Vault & Privacy",
+                    selected = activeTab == 2,
+                    palette = palette,
+                    modifier = Modifier.weight(1f),
+                    onClick = { activeTab = 2 },
+                )
             }
         }
 
-        if (activeTab == 0) {
-            SetupCard(
-                palette = palette,
-                isImeEnabled = isImeEnabled,
-                onOpenInputSettings = onOpenInputSettings,
-                onShowInputMethodPicker = onShowInputMethodPicker,
-            )
-            LiveTypingSandboxCard(palette = palette)
-            BanglaTestPromptsCard(palette = palette)
-            ThemePresetStrip(
-                palette = palette,
-                selectedTheme = config.themeId,
-                onSelectTheme = onSelectTheme,
-            )
-        } else {
-            ThemePresetStrip(
-                palette = palette,
-                selectedTheme = config.themeId,
-                onSelectTheme = onSelectTheme,
-            )
-            KeyboardControlsCard(
-                config = config,
-                palette = palette,
-                onUpdateConfig = onUpdateConfig,
-            )
-            PersonalDictionaryCard(
-                words = learnedWords,
-                palette = palette,
-                onDeleteWord = onDeleteLearnedWord,
-                onClearAll = onClearLearnedWords,
-            )
-            PrivacyGuaranteeCard(palette = palette)
+        when (activeTab) {
+            0 -> {
+                SetupCard(
+                    palette = palette,
+                    isImeEnabled = isImeEnabled,
+                    onOpenInputSettings = onOpenInputSettings,
+                    onShowInputMethodPicker = onShowInputMethodPicker,
+                )
+                LiveTypingSandboxCard(palette = palette)
+                BanglaTestPromptsCard(palette = palette)
+                ThemePresetStrip(
+                    palette = palette,
+                    selectedTheme = config.themeId,
+                    onSelectTheme = onSelectTheme,
+                )
+            }
+
+            1 -> {
+                ThemePresetStrip(
+                    palette = palette,
+                    selectedTheme = config.themeId,
+                    onSelectTheme = onSelectTheme,
+                )
+                KeyboardControlsCard(
+                    config = config,
+                    palette = palette,
+                    onUpdateConfig = onUpdateConfig,
+                )
+            }
+
+            else -> {
+                QuickSnippetsVaultCard(
+                    snippets = snippets,
+                    palette = palette,
+                    onSaveSnippet = onSaveSnippet,
+                    onTogglePin = onToggleSnippetPin,
+                    onDeleteSnippet = onDeleteSnippet,
+                )
+                VoiceAndPrivacyCenterCard(
+                    palette = palette,
+                    clipboardCount = clipboardCount,
+                    learnedWordCount = learnedWords.size,
+                    recentEmojiCount = recentEmojiCount,
+                    onOpenVoiceSettings = onOpenVoiceSettings,
+                    onRequestPanicClear = { pendingClearTarget = it },
+                )
+                PersonalDictionaryCard(
+                    words = learnedWords,
+                    palette = palette,
+                    onDeleteWord = onDeleteLearnedWord,
+                    onRequestClearAll = { pendingClearTarget = PanicClearTarget.MEMORY },
+                )
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -315,7 +432,7 @@ private fun SegmentedTabItem(
         ) {
             Text(
                 text = label,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = if (selected) Color(palette.onAccent) else Color(palette.secondaryText),
             )
@@ -348,7 +465,7 @@ private fun SetupCard(
             )
             Text(
                 text = if (isImeEnabled) {
-                    "Switch to KothaKey and test every field in the Live Sandbox below."
+                    "Switch to KothaKey and test the Quick Toolbar, Juktakkhor, Emoji, Clipboard, Snippets, and Voice in the Sandbox."
                 } else {
                     "Step 1: Enable KothaKey in system input settings. Step 2: Switch keyboard."
                 },
@@ -435,14 +552,13 @@ private fun LiveTypingSandboxCard(palette: KothaKeyColorPalette) {
                     color = Color(palette.primaryText),
                 )
                 Text(
-                    text = "Test multi-touch Shift, Spacebar cursor swipe, Backspace repeat, Compose vs EditText, and Auto-Incognito.",
+                    text = "Test Toolbar (যুক্ত, 😊, 📋, ⚡, ১২৩↔123, 🎤), Compose vs EditText, and Password Auto-Incognito.",
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
                     color = Color(palette.secondaryText),
                 )
             }
 
-            // 1. Classic Android EditText (View InputConnection)
             Text(
                 text = "1. Classic EditText (Multi-line)",
                 fontSize = 12.sp,
@@ -470,8 +586,7 @@ private fun LiveTypingSandboxCard(palette: KothaKeyColorPalette) {
                     editText.setHintTextColor(palette.secondaryText.toInt())
                     val bg = GradientDrawable().apply {
                         setColor(palette.surfaceElevated.toInt())
-                        val r = 12f * editText.resources.displayMetrics.density
-                        cornerRadius = r
+                        cornerRadius = 12f * editText.resources.displayMetrics.density
                         setStroke(
                             (1f * editText.resources.displayMetrics.density).toInt().coerceAtLeast(1),
                             palette.keyBorder.toInt(),
@@ -481,7 +596,6 @@ private fun LiveTypingSandboxCard(palette: KothaKeyColorPalette) {
                 },
             )
 
-            // 2. Jetpack Compose Multi-line OutlinedTextField
             OutlinedTextField(
                 value = composeMultilineText,
                 onValueChange = { composeMultilineText = it },
@@ -489,19 +603,18 @@ private fun LiveTypingSandboxCard(palette: KothaKeyColorPalette) {
                 minLines = 2,
                 maxLines = 4,
                 label = { Text("2. Jetpack Compose TextField (Multi-line)") },
-                placeholder = { Text("Test rapid backspace & Spacebar swipe here...") },
+                placeholder = { Text("Test Juktakkhor, Emoji, Clipboard, and Spacebar swipe...") },
                 shape = RoundedCornerShape(12.dp),
                 colors = textFieldColors,
             )
 
-            // 3. Password Field (Auto-Incognito verification)
             OutlinedTextField(
                 value = passwordText,
                 onValueChange = { passwordText = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("3. Password Field (Triggers Auto-Incognito)") },
-                placeholder = { Text("Verify 'Incognito • Sensitive Field' bar") },
+                label = { Text("3. Password Field (Auto-Incognito)") },
+                placeholder = { Text("Clipboard, Snippets & Learning strictly locked") },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
@@ -514,7 +627,6 @@ private fun LiveTypingSandboxCard(palette: KothaKeyColorPalette) {
                 colors = textFieldColors,
             )
 
-            // 4. Dynamic IME Action Fields (Search & Send)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -679,10 +791,31 @@ private fun KeyboardControlsCard(
             )
             SettingSwitchRow(
                 title = "Bengali Digits (০–৯)",
-                subtitle = "Use Bengali numerals in Bangla mode number row",
+                subtitle = "Also toggleable in 1 tap from the keyboard toolbar",
                 checked = config.bengaliDigitsByDefault,
                 palette = palette,
                 onCheckedChange = { enabled -> onUpdateConfig { it.copy(bengaliDigitsByDefault = enabled) } },
+            )
+            SettingSwitchRow(
+                title = "Double-Space Punctuation",
+                subtitle = "Double-tap Space for । (Bangla) or . (English)",
+                checked = config.doubleSpacePunctuation,
+                palette = palette,
+                onCheckedChange = { enabled -> onUpdateConfig { it.copy(doubleSpacePunctuation = enabled) } },
+            )
+            SettingSwitchRow(
+                title = "Clipboard History",
+                subtitle = "Offline clipboard with 8KB limit & 60-item cap",
+                checked = config.clipboardHistoryEnabled,
+                palette = palette,
+                onCheckedChange = { enabled -> onUpdateConfig { it.copy(clipboardHistoryEnabled = enabled) } },
+            )
+            SettingSwitchRow(
+                title = "OTP / PIN Auto-Skip",
+                subtitle = "Skip 4–8 digit codes, cards & tokens automatically",
+                checked = config.clipboardOtpHeuristicSkip,
+                palette = palette,
+                onCheckedChange = { enabled -> onUpdateConfig { it.copy(clipboardOtpHeuristicSkip = enabled) } },
             )
             SettingSwitchRow(
                 title = "Haptic Feedback",
@@ -699,51 +832,39 @@ private fun KeyboardControlsCard(
                 onCheckedChange = { enabled -> onUpdateConfig { it.copy(soundEnabled = enabled) } },
             )
             SettingSwitchRow(
-                title = "Auto-Capitalize",
-                subtitle = "Capitalize first letter of sentences",
+                title = "Auto-Capitalize (English)",
+                subtitle = "Disabled automatically in Bangla Phonetic mode",
                 checked = config.autoCapitalize,
                 palette = palette,
                 onCheckedChange = { enabled -> onUpdateConfig { it.copy(autoCapitalize = enabled) } },
             )
 
+            // Clipboard Auto-Expire selector
+            OptionChipRow(
+                title = "Clipboard Auto-Expire (Unpinned Clips)",
+                options = listOf(1 to "1 Hour", 24 to "24 Hours", 72 to "3 Days"),
+                selectedValue = config.clipboardAutoExpireHours,
+                palette = palette,
+                onSelect = { hours -> onUpdateConfig { it.copy(clipboardAutoExpireHours = hours) } },
+            )
+
+            // Default Voice Locale selector
+            OptionChipRow(
+                title = "Default Voice Typing Language (Long-press 🎤 to switch)",
+                options = listOf("bn-BD" to "বাংলা (BD)", "bn-IN" to "বাংলা (IN)", "en-US" to "English"),
+                selectedValue = config.defaultVoiceLocale,
+                palette = palette,
+                onSelect = { loc -> onUpdateConfig { it.copy(defaultVoiceLocale = loc) } },
+            )
+
             // Key Shape selector
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Key Shape Style",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(palette.primaryText),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    KeyShapeStyle.entries.forEach { shape ->
-                        val selected = config.keyShapeStyle == shape
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onUpdateConfig { it.copy(keyShapeStyle = shape) } },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (selected) Color(palette.accent) else Color(palette.surfaceElevated),
-                            border = BorderStroke(1.dp, if (selected) Color(palette.accent) else Color(palette.keyBorder)),
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = shape.displayName,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (selected) Color(palette.onAccent) else Color(palette.primaryText),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            OptionChipRow(
+                title = "Key Shape Style",
+                options = KeyShapeStyle.entries.map { it to it.displayName },
+                selectedValue = config.keyShapeStyle,
+                palette = palette,
+                onSelect = { shape -> onUpdateConfig { it.copy(keyShapeStyle = shape) } },
+            )
 
             // Height Scale Slider
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -778,6 +899,322 @@ private fun KeyboardControlsCard(
                     ),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun <T> OptionChipRow(
+    title: String,
+    options: List<Pair<T, String>>,
+    selectedValue: T,
+    palette: KothaKeyColorPalette,
+    onSelect: (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(
+            text = title,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(palette.primaryText),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            options.forEach { (value, label) ->
+                val selected = value == selectedValue
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelect(value) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) Color(palette.accent) else Color(palette.surfaceElevated),
+                    border = BorderStroke(1.dp, if (selected) Color(palette.accent) else Color(palette.keyBorder)),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) Color(palette.onAccent) else Color(palette.primaryText),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickSnippetsVaultCard(
+    snippets: List<SnippetEntity>,
+    palette: KothaKeyColorPalette,
+    onSaveSnippet: (String, String) -> Unit,
+    onTogglePin: (SnippetEntity) -> Unit,
+    onDeleteSnippet: (Long) -> Unit,
+) {
+    var labelInput by remember { mutableStateOf("") }
+    var contentInput by remember { mutableStateOf("") }
+
+    val textFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Color(palette.accent),
+        unfocusedBorderColor = Color(palette.keyBorder),
+        focusedTextColor = Color(palette.primaryText),
+        unfocusedTextColor = Color(palette.primaryText),
+        focusedLabelColor = Color(palette.accent),
+        unfocusedLabelColor = Color(palette.secondaryText),
+        cursorColor = Color(palette.accent),
+        focusedContainerColor = Color(palette.surfaceElevated),
+        unfocusedContainerColor = Color(palette.surfaceElevated),
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(palette.appSurface),
+        border = BorderStroke(1.dp, Color(palette.keyBorder)),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Quick Snippets Vault (${snippets.size})",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(palette.primaryText),
+            )
+            Text(
+                text = "Save addresses, emails, or common Bangla/English replies for 1-tap insertion via the ⚡ toolbar button (hidden in Password fields).",
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                color = Color(palette.secondaryText),
+            )
+
+            OutlinedTextField(
+                value = labelInput,
+                onValueChange = { labelInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Snippet Label (e.g., Office Address)") },
+                shape = RoundedCornerShape(10.dp),
+                colors = textFieldColors,
+            )
+            OutlinedTextField(
+                value = contentInput,
+                onValueChange = { contentInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                maxLines = 3,
+                label = { Text("Snippet Text") },
+                shape = RoundedCornerShape(10.dp),
+                colors = textFieldColors,
+            )
+            Button(
+                onClick = {
+                    if (labelInput.isNotBlank() && contentInput.isNotBlank()) {
+                        onSaveSnippet(labelInput.trim(), contentInput.trim())
+                        labelInput = ""
+                        contentInput = ""
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(palette.accent),
+                    contentColor = Color(palette.onAccent),
+                ),
+            ) {
+                Text("Save Snippet", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+
+            snippets.forEach { snippet ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(palette.surfaceElevated),
+                    border = BorderStroke(1.dp, Color(palette.keyBorder)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(11.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (snippet.isPinned) "📌 ${snippet.label}" else snippet.label,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(palette.accent),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = if (snippet.isPinned) "Unpin" else "Pin",
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { onTogglePin(snippet) }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(palette.primaryText),
+                                )
+                                Text(
+                                    text = "Delete",
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { onDeleteSnippet(snippet.id) }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(palette.accent),
+                                )
+                            }
+                        }
+                        Text(
+                            text = snippet.content,
+                            fontSize = 12.5.sp,
+                            color = Color(palette.primaryText),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceAndPrivacyCenterCard(
+    palette: KothaKeyColorPalette,
+    clipboardCount: Int,
+    learnedWordCount: Int,
+    recentEmojiCount: Int,
+    onOpenVoiceSettings: () -> Unit,
+    onRequestPanicClear: (PanicClearTarget) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(palette.appSurface),
+        border = BorderStroke(1.dp, Color(palette.keyBorder)),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Voice Typing & Privacy Center",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(palette.primaryText),
+            )
+            Text(
+                text = "KothaKey holds ZERO INTERNET, ZERO RECORD_AUDIO, and ZERO VIBRATE permissions. When you tap 🎤, audio is handled directly by your phone's System Speech Provider (Google Speech / OEM Voice IME). Download Bangla (বাংলা) & English offline speech packs in system settings for 100% offline voice typing.",
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = Color(palette.secondaryText),
+            )
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenVoiceSettings),
+                shape = RoundedCornerShape(10.dp),
+                color = Color(palette.surfaceElevated),
+                border = BorderStroke(1.dp, Color(palette.keyBorder)),
+            ) {
+                Box(
+                    modifier = Modifier.padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Open System Voice & Offline Pack Settings",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(palette.accent),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Panic Clear Local Data",
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(palette.primaryText),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PanicActionButton(
+                    label = "Clipboard ($clipboardCount)",
+                    palette = palette,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onRequestPanicClear(PanicClearTarget.CLIPBOARD) },
+                )
+                PanicActionButton(
+                    label = "Memory ($learnedWordCount)",
+                    palette = palette,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onRequestPanicClear(PanicClearTarget.MEMORY) },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PanicActionButton(
+                    label = "Emojis ($recentEmojiCount)",
+                    palette = palette,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onRequestPanicClear(PanicClearTarget.EMOJIS) },
+                )
+                PanicActionButton(
+                    label = "Clear All Data",
+                    palette = palette,
+                    emphasized = true,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onRequestPanicClear(PanicClearTarget.ALL) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanicActionButton(
+    label: String,
+    palette: KothaKeyColorPalette,
+    emphasized: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = if (emphasized) Color(palette.accent).copy(alpha = 0.16f) else Color(palette.surfaceElevated),
+        border = BorderStroke(1.dp, if (emphasized) Color(palette.accent) else Color(palette.keyBorder)),
+    ) {
+        Box(
+            modifier = Modifier.padding(vertical = 9.dp, horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (emphasized) Color(palette.accent) else Color(palette.primaryText),
+            )
         }
     }
 }
@@ -824,16 +1261,16 @@ private fun SettingSwitchRow(
 @Composable
 private fun BanglaTestPromptsCard(palette: KothaKeyColorPalette) {
     val examples = listOf(
-        "amra / hothat" to "আমরা / হঠাৎ (No Shift!)",
-        "chad / dukkho" to "চাঁদ / দুঃখ (Casual)",
-        "brahmonbaria" to "ব্রাহ্মণবাড়িয়া",
-        "biggan / shringkhola" to "বিজ্ঞান / শৃঙ্খলা",
-        "valo / kori / tar" to "ভালো·ভাল / করি·কড়ি / তার·তাঁর",
-        "hello / office / pdf" to "1-tap EN Toggle chip",
-        "assalamu → Space" to "Bigram: আলাইকুম",
-        "=250*4+100" to "Calc chip: ১১০০ / 1100",
-        "aj / today" to "Offline Date chip",
-        "https://kothakey.io" to "Auto-English URL guard",
+        "যুক্ত (Toolbar)" to "ক্ষ, জ্ঞ, র‍্য, হ্ম + Hints",
+        "😊 Emoji Search" to "হাসি / ভালোবাসা / দেশ",
+        "📋 Clipboard" to "1-Tap ০–৯↔0–9 & Pin",
+        "⚡ Snippets" to "1-Tap Saved Replies",
+        "১২৩ ↔ 123" to "Instant Digit Mode Toggle",
+        "🎤 Voice Mic" to "Tap / Long-press Locale",
+        "=২৫০*৪+১০০" to "Calc: ১১০০ / 1100",
+        "boigulo / desher" to "Suffix: বইগুলো / দেশের",
+        "aj / gotokal" to "Offline Date Chips",
+        "https://kothakey.io" to "Auto-English URL Guard",
     )
 
     Surface(
@@ -847,23 +1284,17 @@ private fun BanglaTestPromptsCard(palette: KothaKeyColorPalette) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Bangla Phonetic Test Prompts",
+                text = "Phase 4 Quick Test Prompts",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(palette.primaryText),
-            )
-            Text(
-                text = "Switch to বাং mode and try typing these in either Sandbox field above (':' is on ?123, '^' & '`' are on =\\<):",
-                fontSize = 11.5.sp,
-                lineHeight = 16.sp,
-                color = Color(palette.secondaryText),
             )
             examples.chunked(2).forEach { pairRow ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    pairRow.forEach { (roman, bangla) ->
+                    pairRow.forEach { (title, desc) ->
                         Surface(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
@@ -875,15 +1306,15 @@ private fun BanglaTestPromptsCard(palette: KothaKeyColorPalette) {
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
-                                    text = bangla,
-                                    fontSize = 13.sp,
+                                    text = title,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(palette.primaryText),
+                                    color = Color(palette.accent),
                                 )
                                 Text(
-                                    text = roman,
-                                    fontSize = 10.5.sp,
-                                    color = Color(palette.accent),
+                                    text = desc,
+                                    fontSize = 11.5.sp,
+                                    color = Color(palette.primaryText),
                                 )
                             }
                         }
@@ -899,7 +1330,7 @@ private fun PersonalDictionaryCard(
     words: List<UserWordEntity>,
     palette: KothaKeyColorPalette,
     onDeleteWord: (String) -> Unit,
-    onClearAll: () -> Unit,
+    onRequestClearAll: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -933,13 +1364,13 @@ private fun PersonalDictionaryCard(
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onClearAll),
+                            .clickable(onClick = onRequestClearAll),
                         shape = RoundedCornerShape(8.dp),
                         color = Color(palette.surfaceElevated),
                         border = BorderStroke(1.dp, Color(palette.keyBorder)),
                     ) {
                         Text(
-                            text = "Clear All",
+                            text = "Clear",
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -996,34 +1427,6 @@ private fun PersonalDictionaryCard(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PrivacyGuaranteeCard(palette: KothaKeyColorPalette) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(palette.surfaceElevated),
-        border = BorderStroke(1.dp, Color(palette.keyBorder)),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = "Verifiable Zero-Internet Privacy",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(palette.primaryText),
-            )
-            Text(
-                text = "Zero INTERNET permission • Zero VIBRATE permission • No ads • Auto-incognito on password/sensitive fields • Pure Kotlin KMP-ready core.",
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                color = Color(palette.secondaryText),
-            )
         }
     }
 }

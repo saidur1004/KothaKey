@@ -29,9 +29,10 @@ Read this file completely before modifying anything in `KothaKey`.
    - Audit debug APK with `zipalign -c -P 16 -v 4` for 16 KB page-size compliance.
    - Audit `git status` / `git ls-files` for leaked secrets or unintended binaries.
 2. Update `project_progress.md` before every push (latest commit/branch, build/test/security results, known issues, next step).
-3. **On-Demand CI/CD & Releases:**
+3. **On-Demand CI/CD & Mandatory Post-Tag Release Verification:**
    - Regular pushes to `dev`/`main` do **not** trigger APK builds.
-   - When a testable milestone on `dev` passes all local quality gates, push `dev` and push a semantic pre-release tag (e.g., `v0.1.0-alpha.1`) to trigger `.github/workflows/release-android.yml` (which verifies tests/lint/16KB/zero-internet and publishes a GitHub Pre-release with the test APK + SHA-256 checksum). Report the release link and phone test checklist to the user.
+   - When a testable milestone on `dev` passes all local quality gates, push `dev` and push a semantic pre-release tag (e.g., `v0.4.0-alpha.1`) to trigger `.github/workflows/release-android.yml` (which verifies tests/lint/16KB/zero-internet and publishes a GitHub Pre-release with the test APK + SHA-256 checksum).
+   - **Mandatory Post-Tag Check:** NEVER report a release as ready immediately after pushing a tag. Wait (using reactive timers, never shell sleep) and verify via `gh run list` / `gh run watch` / `gh release view` (or public `https://github.com/saidur1004/KothaKey/actions` and `/releases/expanded_assets/<tag>` if `gh` CLI is not installed) that the workflow reached `success` AND both `.apk` and `.sha256` assets are live. Report the verified CI run URL, Release URL, and direct APK download URL to the user.
 
 ## 5. Testing Environment Notes
 - Check host free RAM/CPU/Disk before ever creating an AVD. Do not create unnecessary emulators when the user tests milestone APKs directly on a physical Android phone.

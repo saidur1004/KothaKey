@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- ZERO extra permissions by design. KothaKey is 100% offline / Zero-Internet. -->
+    <!--
+        ZERO extra permissions by design. KothaKey is 100% offline / Zero-Internet / Zero-RECORD_AUDIO.
+        <queries> declares Android 11–16 package visibility for system speech services only.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application>
         <service
             android:name=".KothaKeyInputMethodService"
@@ -15,5 +27,13 @@
                 android:name="android.view.im"
                 android:resource="@xml/method" />
         </service>
+
+        <activity
+            android:name=".VoiceBridgeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

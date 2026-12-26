@@ -4,13 +4,18 @@
 
 ```text
 KothaKey
-├── :engine-phonetic     (Pure Kotlin, commonMain-clean) → Clean-room Avro-compatible parser, Pure-Kotlin NFC/ZWJ normalizer, Golden Test Vectors
-├── :engine-suggestions  (Pure Kotlin, commonMain-clean) → Offline dictionary trie, Bangladeshi fuzzy aliases, ambiguity ranker
-├── :core-design         (Android Library → future KMP)  → Theme palettes (ARGB Long), key shape specs, layout visual tokens
-├── :core-data           (Android Library)               → DataStore (@Volatile snapshot), DirectBootStorageHelper, Room local DB
-├── :ime-service         (Android Library)               → InputMethodService, EditorSecurityGuard, SafeInputConnection, Custom Canvas View
-└── :app                 (Android Application)           → Jetpack Compose + Material 3 Settings, Setup Wizard, Live Typing Sandbox
+├── :engine-phonetic       (Pure Kotlin, commonMain-clean) → Clean-room Avro-compatible parser, Pure-Kotlin NFC/ZWJ normalizer, Golden Test Vectors
+├── :engine-suggestions    (Pure Kotlin, commonMain-clean) → Offline dictionary, KKLX binary lexicon reader, Bangla suffixes, Casual-Roman skeleton, Offline Emoji catalog
+├── :tools-lexicon-builder (Dev-only JVM CLI, NOT in APK)  → Permissive-license-enforcing KKLX binary lexicon compiler (<=2.5 MB budget)
+├── :core-design           (Android Library → future KMP)  → Theme palettes (ARGB Long), key shape specs, layout visual tokens
+├── :core-data             (Android Library)               → DataStore (@Volatile snapshot), DirectBootStorageHelper, Room v2 (explicit MIGRATION_1_2), ClipboardPrivacyGuard
+├── :ime-service           (Android Library)               → InputMethodService, Fixed-Height KothaKeyImeHostView, Lazy Panels, Custom Canvas View, VoiceBridgeActivity
+└── :app                   (Android Application)           → Jetpack Compose + Material 3 Settings, Live Typing Sandbox, Snippets Vault & Privacy Center
 ```
+
+### Process Architecture & Memory Profile (Verified on 16 KB AVD)
+- **Single-Process Architecture Retained:** KothaKey intentionally avoids `android:process=":ime"` to eliminate Room/DataStore multi-process corruption risks.
+- **Measured Standalone IME PSS (Companion App force-stopped, debug build):** Idle `~65.7–76.2 MB` (Java Heap `11.2 MB`), Active with all 4 lazy panels + Emoji Search hydrated `~83.4 MB` (Java Heap `12.0 MB`, `+0.8 MB` delta). Hidden lazy panels and caches are released on `onTrimMemory()`.
 
 ### Strict Dependency & KMP Purity Rules
 1. **Shared Core (`commonMain`-clean):** `:engine-phonetic` and `:engine-suggestions` must **never** import `android.*` or JVM-exclusive APIs (`java.text.Normalizer`, `java.io.File`, `java.util.Locale`, `String.format`). Enforced automatically by `.github/workflows/pr-check.yml`.

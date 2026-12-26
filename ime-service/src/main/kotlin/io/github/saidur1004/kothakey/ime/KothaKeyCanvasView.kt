@@ -32,6 +32,16 @@ import io.github.saidur1004.kothakey.engine.suggestions.SuggestionKind
  * - Multi-touch tracking strictly by pointerId + FlorisBoard #3361 release hysteresis.
  * - Safe Backspace hold-to-repeat cleanup + Spacebar swipe cursor + Android 16 Edge-to-Edge insets.
  */
+enum class ToolbarAction {
+    OPEN_JUKTAKKHOR,
+    OPEN_EMOJI,
+    OPEN_CLIPBOARD,
+    OPEN_SNIPPETS,
+    TOGGLE_DIGIT_MODE,
+    LAUNCH_VOICE,
+    OPEN_SETTINGS,
+}
+
 class KothaKeyCanvasView(
     context: Context,
     private val listener: KeyboardActionListener,
@@ -44,6 +54,8 @@ class KothaKeyCanvasView(
         fun onMoveCursor(steps: Int)
         fun onLanguageToggleRequested()
         fun onSuggestionSelected(item: SuggestionItem)
+        fun onToolbarAction(action: ToolbarAction)
+        fun onVoiceLocaleSelected(locale: String)
     }
 
     private val density: Float = resources.displayMetrics.density
@@ -73,9 +85,32 @@ class KothaKeyCanvasView(
         val displayLabel: String,
     )
 
+    private data class ToolbarButtonSlot(
+        val action: ToolbarAction,
+        val rect: RectF,
+        val label: String,
+        val active: Boolean = false,
+        val disabled: Boolean = false,
+    )
+
+    private data class VoiceLocaleSlot(
+        val locale: String?, // null = dismiss
+        val rect: RectF,
+        val label: String,
+        val selected: Boolean,
+    )
+
     private var chipSlots: List<ChipSlot> = emptyList()
+    private var toolbarSlots: List<ToolbarButtonSlot> = emptyList()
+    private var voiceLocaleSlots: List<VoiceLocaleSlot> = emptyList()
+    private var voiceLocalePickerOpen: Boolean = false
     private var activeChipPointerId: Int = MotionEvent.INVALID_POINTER_ID
     private var pressedChipIndex: Int = -1
+    private var activeToolbarPointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var pressedToolbarIndex: Int = -1
+    private var voiceLongPressTriggered: Boolean = false
+    private var activeLocalePointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var pressedLocaleIndex: Int = -1
 
     private var computedKeys: List<ComputedKey> = emptyList()
     private var toolbarBottomPx: Float = 0f
@@ -167,6 +202,18 @@ class KothaKeyCanvasView(
         }
     }
 
+    private val voiceLongPressRunnable = Runnable {
+        if (activeToolbarPointerId != MotionEvent.INVALID_POINTER_ID && isAttachedToWindow) {
+            voiceLongPressTriggered = true
+            voiceLocalePickerOpen = true
+            activeToolbarPointerId = MotionEvent.INVALID_POINTER_ID
+            pressedToolbarIndex = -1
+            feedbackController.onKeyPress(this@KothaKeyCanvasView, KeyType.SHIFT, config)
+            rebuildVoiceLocaleSlots()
+            invalidate()
+        }
+    }
+
     init {
         isClickable = true
         isFocusable = false
@@ -176,16 +223,17 @@ class KothaKeyCanvasView(
     }
 
     private fun applyTypographyMetrics() {
-        val dm = resources.displayMetrics
-        primaryTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 20f, dm)
-        specialTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, dm)
-        accentLabelTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, dm)
-        accentTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, dm)
-        hintTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 9.5f, dm)
-        stripTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f, dm)
-        stripSubTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, dm)
-        chipTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, dm)
-        chipAccentTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f, dm)
+        val clampedFontScale = resources.configuration.fontScale.coerceIn(0.85f, 1.5f)
+        val scaledPx = density * clampedFontScale
+        primaryTextPaint.textSize = 20f * scaledPx
+        specialTextPaint.textSize = 14f * scaledPx
+        accentLabelTextPaint.textSize = 14f * scaledPx
+        accentTextPaint.textSize = 14f * scaledPx
+        hintTextPaint.textSize = 9.5f * scaledPx
+        stripTextPaint.textSize = 12.5f * scaledPx
+        stripSubTextPaint.textSize = 11f * scaledPx
+        chipTextPaint.textSize = 13f * scaledPx
+        chipAccentTextPaint.textSize = 12.5f * scaledPx
         hairlinePaint.strokeWidth = density.coerceAtLeast(1f)
         keyBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
         chipBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
@@ -233,6 +281,8 @@ class KothaKeyCanvasView(
         }
         rebuildKeyGeometry()
         rebuildSuggestionChips()
+        rebuildToolbarSlots()
+        rebuildVoiceLocaleSlots()
         invalidate()
     }
 
@@ -252,11 +302,13 @@ class KothaKeyCanvasView(
         composingRaw = null
         suggestions = emptyList()
         chipSlots = emptyList()
+        voiceLocalePickerOpen = false
         if (mode == InputMode.ENGLISH_QWERTY && config.autoCapitalize && !sensitiveField && shouldAutoCap) {
             shiftStateMachine.applyAutoCapitalize(true)
         }
         statusOverride = null
         rebuildKeyGeometry()
+        rebuildToolbarSlots()
         invalidate()
     }
 
@@ -312,11 +364,18 @@ class KothaKeyCanvasView(
 
     fun cancelAllActiveInput() {
         stopBackspaceRepeat()
+        mainHandler.removeCallbacks(voiceLongPressRunnable)
         spacebarController.cancel()
         activeSpacePointerId = MotionEvent.INVALID_POINTER_ID
         activeShiftPointerId = MotionEvent.INVALID_POINTER_ID
         activeChipPointerId = MotionEvent.INVALID_POINTER_ID
+        activeToolbarPointerId = MotionEvent.INVALID_POINTER_ID
+        activeLocalePointerId = MotionEvent.INVALID_POINTER_ID
         pressedChipIndex = -1
+        pressedToolbarIndex = -1
+        pressedLocaleIndex = -1
+        voiceLongPressTriggered = false
+        voiceLocalePickerOpen = false
         activePointers.clear()
         popupController.dismiss()
         invalidate()
@@ -342,14 +401,19 @@ class KothaKeyCanvasView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        applyTypographyMetrics()
         rebuildKeyGeometry()
         rebuildSuggestionChips()
+        rebuildToolbarSlots()
+        rebuildVoiceLocaleSlots()
     }
 
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
         super.setPadding(left, top, right, bottom)
         rebuildKeyGeometry()
         rebuildSuggestionChips()
+        rebuildToolbarSlots()
+        rebuildVoiceLocaleSlots()
     }
 
     private fun rebuildKeyGeometry() {
@@ -361,7 +425,7 @@ class KothaKeyCanvasView(
         }
 
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val toolbarHeightPx = (if (isLandscape) 30f else 36f) * density
+        val toolbarHeightPx = (if (isLandscape) 32f else 38f) * density
         toolbarBottomPx = paddingTop + toolbarHeightPx
 
         val keyAreaTop = toolbarBottomPx + (4f * density)
@@ -411,12 +475,14 @@ class KothaKeyCanvasView(
             val rect = RectF(left, top, left + slotWidth, bottom)
             val rawLabel = when {
                 item.kind == SuggestionKind.UNDO -> "↩ Undo"
+                item.kind == SuggestionKind.VOICE_PASTE -> "🎤 ${item.text}"
                 item.badgeLabel != null -> "${item.badgeLabel} ${item.text}"
                 else -> item.text
             }
             val paint = if (item.kind == SuggestionKind.LANGUAGE_TOGGLE ||
                 item.kind == SuggestionKind.CALCULATOR ||
-                item.kind == SuggestionKind.UNDO
+                item.kind == SuggestionKind.UNDO ||
+                item.kind == SuggestionKind.VOICE_PASTE
             ) {
                 chipAccentTextPaint
             } else {
@@ -429,6 +495,90 @@ class KothaKeyCanvasView(
         }
         chipSlots = slots
     }
+
+    private fun rebuildToolbarSlots() {
+        val usableWidth = (width - paddingLeft - paddingRight).toFloat()
+        if (usableWidth <= 0f || toolbarBottomPx <= paddingTop) {
+            toolbarSlots = emptyList()
+            return
+        }
+        val items = listOf(
+            Triple(ToolbarAction.OPEN_JUKTAKKHOR, "যুক্ত", false),
+            Triple(ToolbarAction.OPEN_EMOJI, "😊", false),
+            Triple(ToolbarAction.OPEN_CLIPBOARD, "📋", isSensitiveField),
+            Triple(ToolbarAction.OPEN_SNIPPETS, "⚡", isSensitiveField),
+            Triple(
+                ToolbarAction.TOGGLE_DIGIT_MODE,
+                if (config.bengaliDigitsByDefault) "১২৩" else "123",
+                false,
+            ),
+            Triple(ToolbarAction.LAUNCH_VOICE, "🎤", false),
+            Triple(ToolbarAction.OPEN_SETTINGS, "⚙", false),
+        )
+        val horizontalPad = 6f * density
+        val gap = 4f * density
+        val verticalMargin = 3.5f * density
+        val slotWidth = ((usableWidth - horizontalPad * 2f - gap * (items.size - 1)) / items.size)
+            .coerceAtLeast(32f * density)
+        val top = paddingTop + verticalMargin
+        val bottom = (toolbarBottomPx - verticalMargin).coerceAtLeast(top + 10f)
+
+        var left = paddingLeft + horizontalPad
+        toolbarSlots = items.map { (action, label, disabled) ->
+            val rect = RectF(left, top, left + slotWidth, bottom)
+            left += slotWidth + gap
+            ToolbarButtonSlot(
+                action = action,
+                rect = rect,
+                label = label,
+                active = action == ToolbarAction.TOGGLE_DIGIT_MODE && config.bengaliDigitsByDefault,
+                disabled = disabled,
+            )
+        }
+    }
+
+    private fun rebuildVoiceLocaleSlots() {
+        val usableWidth = (width - paddingLeft - paddingRight).toFloat()
+        if (usableWidth <= 0f || toolbarBottomPx <= paddingTop) {
+            voiceLocaleSlots = emptyList()
+            return
+        }
+        val options = listOf(
+            "bn-BD" to "বাংলা (BD)",
+            "bn-IN" to "বাংলা (IN)",
+            "en-US" to "English",
+            null to "✕",
+        )
+        val horizontalPad = 6f * density
+        val gap = 5f * density
+        val verticalMargin = 3.5f * density
+        val closeWidth = 38f * density
+        val localeWidth = ((usableWidth - horizontalPad * 2f - gap * 3f - closeWidth) / 3f)
+            .coerceAtLeast(48f * density)
+        val top = paddingTop + verticalMargin
+        val bottom = (toolbarBottomPx - verticalMargin).coerceAtLeast(top + 10f)
+
+        var left = paddingLeft + horizontalPad
+        voiceLocaleSlots = options.map { (loc, label) ->
+            val w = if (loc == null) closeWidth else localeWidth
+            val rect = RectF(left, top, left + w, bottom)
+            left += w + gap
+            VoiceLocaleSlot(
+                locale = loc,
+                rect = rect,
+                label = label,
+                selected = loc != null && loc == config.defaultVoiceLocale,
+            )
+        }
+    }
+
+    private fun isToolbarInteractive(): Boolean =
+        !voiceLocalePickerOpen &&
+            !spacebarController.isScrubbing &&
+            statusOverride == null &&
+            composingBangla == null &&
+            chipSlots.isEmpty() &&
+            !isSensitiveField
 
     private fun ellipsizeToWidth(text: String, paint: Paint, maxWidth: Float): String {
         if (paint.measureText(text) <= maxWidth) return text
@@ -499,6 +649,27 @@ class KothaKeyCanvasView(
     }
 
     private fun drawTopStrip(canvas: Canvas) {
+        // 1. Voice Locale Picker Strip (triggered by long-pressing Mic)
+        if (voiceLocalePickerOpen && voiceLocaleSlots.isNotEmpty()) {
+            val radius = 8f * density
+            for (i in voiceLocaleSlots.indices) {
+                val slot = voiceLocaleSlots[i]
+                val fill = when {
+                    i == pressedLocaleIndex -> keyPressedPaint
+                    slot.selected -> chipPrimaryFillPaint
+                    else -> chipSecondaryFillPaint
+                }
+                val border = if (slot.selected) chipAccentBorderPaint else chipBorderPaint
+                val textPaint = if (slot.selected) chipAccentTextPaint else chipTextPaint
+                canvas.drawRoundRect(slot.rect, radius, radius, fill)
+                canvas.drawRoundRect(slot.rect, radius, radius, border)
+                val baseline = slot.rect.centerY() - ((textPaint.descent() + textPaint.ascent()) * 0.5f)
+                canvas.drawText(slot.label, slot.rect.centerX(), baseline, textPaint)
+            }
+            return
+        }
+
+        // 2. Suggestion / Utility / Voice Paste Chips
         if (!spacebarController.isScrubbing && chipSlots.isNotEmpty() && !isSensitiveField) {
             val radius = 8f * density
             for (i in chipSlots.indices) {
@@ -506,7 +677,8 @@ class KothaKeyCanvasView(
                 val isAccentKind = slot.item.kind == SuggestionKind.LANGUAGE_TOGGLE ||
                     slot.item.kind == SuggestionKind.CALCULATOR ||
                     slot.item.kind == SuggestionKind.DATE_CHIP ||
-                    slot.item.kind == SuggestionKind.UNDO
+                    slot.item.kind == SuggestionKind.UNDO ||
+                    slot.item.kind == SuggestionKind.VOICE_PASTE
                 val fill = when {
                     i == pressedChipIndex -> keyPressedPaint
                     i == 0 && slot.item.kind == SuggestionKind.PRIMARY -> chipPrimaryFillPaint
@@ -524,6 +696,27 @@ class KothaKeyCanvasView(
             return
         }
 
+        // 3. Idle Quick Access Toolbar (Juktakkhor, Emoji, Clipboard, Snippets, 123/১২৩, Voice, Settings)
+        if (isToolbarInteractive() && toolbarSlots.isNotEmpty()) {
+            val radius = 8f * density
+            for (i in toolbarSlots.indices) {
+                val slot = toolbarSlots[i]
+                val fill = when {
+                    i == pressedToolbarIndex -> keyPressedPaint
+                    slot.active -> chipPrimaryFillPaint
+                    else -> chipSecondaryFillPaint
+                }
+                val border = if (slot.active) chipAccentBorderPaint else chipBorderPaint
+                val textPaint = if (slot.active) chipAccentTextPaint else chipTextPaint
+                canvas.drawRoundRect(slot.rect, radius, radius, fill)
+                canvas.drawRoundRect(slot.rect, radius, radius, border)
+                val baseline = slot.rect.centerY() - ((textPaint.descent() + textPaint.ascent()) * 0.5f)
+                canvas.drawText(slot.label, slot.rect.centerX(), baseline, textPaint)
+            }
+            return
+        }
+
+        // 4. Status / Spacebar Scrubbing / Sensitive Incognito Banner
         val stripCenterY = (paddingTop + toolbarBottomPx) * 0.5f
         val leftX = paddingLeft + (14f * density)
         val rightX = width - paddingRight - (14f * density)
@@ -645,7 +838,19 @@ class KothaKeyCanvasView(
     }
 
     private fun handlePointerDown(pointerId: Int, x: Float, y: Float) {
-        // Check Suggestion Strip chips first
+        // 1. Voice Locale Picker Strip
+        if (y >= paddingTop && y <= toolbarBottomPx && voiceLocalePickerOpen && voiceLocaleSlots.isNotEmpty()) {
+            val idx = voiceLocaleSlots.indexOfFirst { it.rect.contains(x, y) }
+            if (idx >= 0) {
+                activeLocalePointerId = pointerId
+                pressedLocaleIndex = idx
+                feedbackController.onKeyPress(this, KeyType.CHARACTER, config)
+                invalidate()
+                return
+            }
+        }
+
+        // 2. Suggestion / Utility / Voice Paste Chips
         if (y >= paddingTop && y <= toolbarBottomPx && chipSlots.isNotEmpty() && !isSensitiveField) {
             val chipIdx = chipSlots.indexOfFirst { it.rect.contains(x, y) }
             if (chipIdx >= 0) {
@@ -655,6 +860,28 @@ class KothaKeyCanvasView(
                 invalidate()
                 return
             }
+        }
+
+        // 3. Idle Quick Access Toolbar
+        if (y >= paddingTop && y <= toolbarBottomPx && isToolbarInteractive() && toolbarSlots.isNotEmpty()) {
+            val tbIdx = toolbarSlots.indexOfFirst { it.rect.contains(x, y) }
+            if (tbIdx >= 0) {
+                activeToolbarPointerId = pointerId
+                pressedToolbarIndex = tbIdx
+                voiceLongPressTriggered = false
+                feedbackController.onKeyPress(this, KeyType.CHARACTER, config)
+                if (toolbarSlots[tbIdx].action == ToolbarAction.LAUNCH_VOICE) {
+                    mainHandler.removeCallbacks(voiceLongPressRunnable)
+                    mainHandler.postDelayed(voiceLongPressRunnable, 420L)
+                }
+                invalidate()
+                return
+            }
+        }
+
+        // Dismiss voice locale picker if user starts typing on keys
+        if (voiceLocalePickerOpen) {
+            voiceLocalePickerOpen = false
         }
 
         val hitKey = KeyboardLayoutEngine.findKeyAt(computedKeys, x, y) ?: return
@@ -693,7 +920,12 @@ class KothaKeyCanvasView(
     }
 
     private fun handlePointerMove(pointerId: Int, x: Float, y: Float) {
-        if (pointerId == activeChipPointerId) return
+        if (pointerId == activeChipPointerId ||
+            pointerId == activeToolbarPointerId ||
+            pointerId == activeLocalePointerId
+        ) {
+            return
+        }
 
         val session = activePointers.get(pointerId) ?: return
 
@@ -727,6 +959,37 @@ class KothaKeyCanvasView(
     }
 
     private fun handlePointerUp(pointerId: Int) {
+        if (pointerId == activeLocalePointerId) {
+            val idx = pressedLocaleIndex
+            activeLocalePointerId = MotionEvent.INVALID_POINTER_ID
+            pressedLocaleIndex = -1
+            voiceLocalePickerOpen = false
+            if (idx in voiceLocaleSlots.indices) {
+                val chosenLocale = voiceLocaleSlots[idx].locale
+                if (chosenLocale != null) {
+                    listener.onVoiceLocaleSelected(chosenLocale)
+                }
+            }
+            invalidate()
+            return
+        }
+
+        if (pointerId == activeToolbarPointerId) {
+            mainHandler.removeCallbacks(voiceLongPressRunnable)
+            val idx = pressedToolbarIndex
+            activeToolbarPointerId = MotionEvent.INVALID_POINTER_ID
+            pressedToolbarIndex = -1
+            if (!voiceLongPressTriggered && idx in toolbarSlots.indices) {
+                val slot = toolbarSlots[idx]
+                if (!slot.disabled) {
+                    listener.onToolbarAction(slot.action)
+                }
+            }
+            voiceLongPressTriggered = false
+            invalidate()
+            return
+        }
+
         if (pointerId == activeChipPointerId) {
             val idx = pressedChipIndex
             activeChipPointerId = MotionEvent.INVALID_POINTER_ID

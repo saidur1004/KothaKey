@@ -6,13 +6,14 @@ import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
  * Verifies Direct Boot locked state (isUserUnlocked == false) NEVER accesses
- * Credential-Encrypted Room or DataStore files.
+ * Credential-Encrypted Room or DataStore files across ALL repositories.
  */
 class DirectBootGuardTest {
 
@@ -50,5 +51,26 @@ class DirectBootGuardTest {
         repo.deleteWord("বাংলা")
         repo.clearAll()
         assertTrue(repo.currentBoostSnapshot.isEmpty())
+    }
+
+    @Test
+    fun clipboardSnippetAndEmojiRepositories_lockedDeviceNeverOpenRoomDatabase() = runTest {
+        val locked = LockedThrowingContext()
+
+        val clipboardRepo = ClipboardRepository(locked, isUserUnlockedProvider = { false })
+        assertTrue(clipboardRepo.observeClips().first().isEmpty())
+        assertFalse(clipboardRepo.saveClip("Test", isSystemMarkedSensitive = false, otpHeuristicEnabled = true, autoExpireHours = 24))
+        clipboardRepo.purgeExpired()
+        clipboardRepo.clearAll()
+
+        val snippetRepo = SnippetRepository(locked, isUserUnlockedProvider = { false })
+        assertTrue(snippetRepo.observeSnippets().first().isEmpty())
+        snippetRepo.saveSnippet(label = "Home", content = "Dhaka")
+        snippetRepo.clearAll()
+
+        val emojiRepo = RecentEmojiRepository(locked, isUserUnlockedProvider = { false })
+        assertTrue(emojiRepo.observeRecent().first().isEmpty())
+        emojiRepo.recordEmoji("😀")
+        emojiRepo.clearAll()
     }
 }
