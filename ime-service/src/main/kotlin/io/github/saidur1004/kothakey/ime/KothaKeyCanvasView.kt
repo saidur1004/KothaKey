@@ -20,19 +20,17 @@ import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
 import io.github.saidur1004.kothakey.engine.phonetic.InputMode
+import io.github.saidur1004.kothakey.engine.suggestions.SuggestionItem
+import io.github.saidur1004.kothakey.engine.suggestions.SuggestionKind
 
 /**
- * Hardware-accelerated Custom Canvas Keyboard View for KothaKey (Phase 2: Bangla Phonetic + English).
+ * Hardware-accelerated Custom Canvas Keyboard View for KothaKey (Phase 3: Smart Suggestion Bar).
  *
- * Design & engineering guarantees:
- * - Zero Jetpack Compose inside InputMethodService (fast cold-start, low RAM, zero GC churn).
- * - Multi-touch tracking strictly by pointerId (never array index).
- * - FlorisBoard #3361 guard: locks active key with release hysteresis so popup key == committed key.
- * - Safe Backspace hold-to-repeat timer cancelled on UP/POINTER_UP/CANCEL/finish/windowHidden/detach.
- * - Spacebar horizontal swipe cursor control with live top-strip indicator.
- * - Live Bangla composing preview + raw Roman buffer readout in top strip.
- * - Optional Bangla phonetic key hints (both lowercase & shifted case-sensitive hints).
- * - Dynamic Android 16 edge-to-edge WindowInsets padding & instant 5-theme switching.
+ * Engineering guarantees:
+ * - Fixed-height suggestion strip (HeliBoard #2965 guard: zero layout jump when chips appear/change).
+ * - Deterministic width-bounded text ellipsizing so long Bangla words never overflow chips.
+ * - Multi-touch tracking strictly by pointerId + FlorisBoard #3361 release hysteresis.
+ * - Safe Backspace hold-to-repeat cleanup + Spacebar swipe cursor + Android 16 Edge-to-Edge insets.
  */
 class KothaKeyCanvasView(
     context: Context,
@@ -45,6 +43,7 @@ class KothaKeyCanvasView(
         fun onEnter(actionType: EnterActionType)
         fun onMoveCursor(steps: Int)
         fun onLanguageToggleRequested()
+        fun onSuggestionSelected(item: SuggestionItem)
     }
 
     private val density: Float = resources.displayMetrics.density
@@ -66,6 +65,17 @@ class KothaKeyCanvasView(
     private var statusOverride: String? = null
     private var composingBangla: String? = null
     private var composingRaw: String? = null
+    private var suggestions: List<SuggestionItem> = emptyList()
+
+    private data class ChipSlot(
+        val item: SuggestionItem,
+        val rect: RectF,
+        val displayLabel: String,
+    )
+
+    private var chipSlots: List<ChipSlot> = emptyList()
+    private var activeChipPointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var pressedChipIndex: Int = -1
 
     private var computedKeys: List<ComputedKey> = emptyList()
     private var toolbarBottomPx: Float = 0f
@@ -78,6 +88,10 @@ class KothaKeyCanvasView(
     private val keyPressedPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val specialKeyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val accentKeyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val chipPrimaryFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val chipSecondaryFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val chipBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val chipAccentBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val keyBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val keyShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val primaryTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -111,6 +125,16 @@ class KothaKeyCanvasView(
     private val stripSubTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
         isSubpixelText = true
+    }
+    private val chipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isSubpixelText = true
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    private val chipAccentTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isSubpixelText = true
+        typeface = Typeface.DEFAULT_BOLD
     }
     private val accentDotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyRectF = RectF()
@@ -160,8 +184,12 @@ class KothaKeyCanvasView(
         hintTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 9.5f, dm)
         stripTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f, dm)
         stripSubTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, dm)
+        chipTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, dm)
+        chipAccentTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f, dm)
         hairlinePaint.strokeWidth = density.coerceAtLeast(1f)
         keyBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
+        chipBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
+        chipAccentBorderPaint.strokeWidth = (1.1f * density).coerceAtLeast(1f)
     }
 
     fun applyConfig(newConfig: KeyboardConfig) {
@@ -180,14 +208,23 @@ class KothaKeyCanvasView(
         keyBorderPaint.color = palette.keyBorder.toInt()
         keyShadowPaint.color = if (palette.id.isDark) 0x33000000 else 0x22000000
 
+        // Subtle tinted fill for #1 suggestion chip
+        val accentInt = palette.accent.toInt()
+        chipPrimaryFillPaint.color = (accentInt and 0x00FFFFFF) or 0x26000000
+        chipSecondaryFillPaint.color = palette.keyBackground.toInt()
+        chipBorderPaint.color = palette.keyBorder.toInt()
+        chipAccentBorderPaint.color = (accentInt and 0x00FFFFFF) or 0x80000000.toInt()
+
         primaryTextPaint.color = palette.primaryText.toInt()
         specialTextPaint.color = palette.primaryText.toInt()
-        accentLabelTextPaint.color = palette.accent.toInt()
+        accentLabelTextPaint.color = accentInt
         accentTextPaint.color = palette.onAccent.toInt()
         hintTextPaint.color = palette.secondaryText.toInt()
         stripTextPaint.color = palette.primaryText.toInt()
         stripSubTextPaint.color = palette.secondaryText.toInt()
-        accentDotPaint.color = palette.accent.toInt()
+        chipTextPaint.color = palette.primaryText.toInt()
+        chipAccentTextPaint.color = accentInt
+        accentDotPaint.color = accentInt
 
         popupController.applyPalette(palette)
 
@@ -195,6 +232,7 @@ class KothaKeyCanvasView(
             requestLayout()
         }
         rebuildKeyGeometry()
+        rebuildSuggestionChips()
         invalidate()
     }
 
@@ -212,7 +250,8 @@ class KothaKeyCanvasView(
         shiftStateMachine.reset()
         composingBangla = null
         composingRaw = null
-        // Auto-capitalize ONLY in English mode on non-sensitive fields
+        suggestions = emptyList()
+        chipSlots = emptyList()
         if (mode == InputMode.ENGLISH_QWERTY && config.autoCapitalize && !sensitiveField && shouldAutoCap) {
             shiftStateMachine.applyAutoCapitalize(true)
         }
@@ -226,6 +265,8 @@ class KothaKeyCanvasView(
         inputMode = newMode
         composingBangla = null
         composingRaw = null
+        suggestions = emptyList()
+        chipSlots = emptyList()
         statusOverride = null
         if (newMode == InputMode.BANGLA_PHONETIC) {
             shiftStateMachine.reset()
@@ -237,6 +278,13 @@ class KothaKeyCanvasView(
     fun setComposingPreview(banglaText: String?, rawRoman: String?) {
         composingBangla = banglaText?.takeIf { it.isNotEmpty() }
         composingRaw = rawRoman?.takeIf { it.isNotEmpty() }
+        invalidate()
+    }
+
+    fun setSuggestions(items: List<SuggestionItem>) {
+        suggestions = items.take(4)
+        pressedChipIndex = -1
+        rebuildSuggestionChips()
         invalidate()
     }
 
@@ -267,6 +315,8 @@ class KothaKeyCanvasView(
         spacebarController.cancel()
         activeSpacePointerId = MotionEvent.INVALID_POINTER_ID
         activeShiftPointerId = MotionEvent.INVALID_POINTER_ID
+        activeChipPointerId = MotionEvent.INVALID_POINTER_ID
+        pressedChipIndex = -1
         activePointers.clear()
         popupController.dismiss()
         invalidate()
@@ -293,11 +343,13 @@ class KothaKeyCanvasView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         rebuildKeyGeometry()
+        rebuildSuggestionChips()
     }
 
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
         super.setPadding(left, top, right, bottom)
         rebuildKeyGeometry()
+        rebuildSuggestionChips()
     }
 
     private fun rebuildKeyGeometry() {
@@ -336,6 +388,57 @@ class KothaKeyCanvasView(
         )
     }
 
+    private fun rebuildSuggestionChips() {
+        val usableWidth = (width - paddingLeft - paddingRight).toFloat()
+        if (suggestions.isEmpty() || usableWidth <= 0f || toolbarBottomPx <= paddingTop) {
+            chipSlots = emptyList()
+            return
+        }
+
+        val horizontalPad = 8f * density
+        val gap = 6f * density
+        val verticalMargin = 4f * density
+        val count = suggestions.size
+        val totalGaps = gap * (count - 1)
+        val slotWidth = ((usableWidth - horizontalPad * 2f - totalGaps) / count).coerceAtLeast(40f * density)
+        val top = paddingTop + verticalMargin
+        val bottom = (toolbarBottomPx - verticalMargin).coerceAtLeast(top + 10f)
+
+        val slots = ArrayList<ChipSlot>(count)
+        var left = paddingLeft + horizontalPad
+        for (i in 0 until count) {
+            val item = suggestions[i]
+            val rect = RectF(left, top, left + slotWidth, bottom)
+            val rawLabel = when {
+                item.kind == SuggestionKind.UNDO -> "↩ Undo"
+                item.badgeLabel != null -> "${item.badgeLabel} ${item.text}"
+                else -> item.text
+            }
+            val paint = if (item.kind == SuggestionKind.LANGUAGE_TOGGLE ||
+                item.kind == SuggestionKind.CALCULATOR ||
+                item.kind == SuggestionKind.UNDO
+            ) {
+                chipAccentTextPaint
+            } else {
+                chipTextPaint
+            }
+            val maxTextWidth = (slotWidth - 12f * density).coerceAtLeast(16f * density)
+            val ellipsized = ellipsizeToWidth(rawLabel, paint, maxTextWidth)
+            slots += ChipSlot(item = item, rect = rect, displayLabel = ellipsized)
+            left += slotWidth + gap
+        }
+        chipSlots = slots
+    }
+
+    private fun ellipsizeToWidth(text: String, paint: Paint, maxWidth: Float): String {
+        if (paint.measureText(text) <= maxWidth) return text
+        val ellipsis = "…"
+        val ellipsisW = paint.measureText(ellipsis)
+        val target = (maxWidth - ellipsisW).coerceAtLeast(4f)
+        val count = paint.breakText(text, true, target, null)
+        return if (count <= 0) ellipsis else text.substring(0, count) + ellipsis
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
@@ -343,7 +446,7 @@ class KothaKeyCanvasView(
         // 1. Base keyboard canvas & bottom gesture nav matching background
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-        // 2. Top status / composing preview strip
+        // 2. Fixed-height Top Suggestion / Status Strip (zero layout jitter!)
         canvas.drawRect(0f, paddingTop.toFloat(), w, toolbarBottomPx, toolbarPaint)
         canvas.drawLine(0f, paddingTop + 0.5f, w, paddingTop + 0.5f, hairlinePaint)
         canvas.drawLine(0f, toolbarBottomPx, w, toolbarBottomPx, hairlinePaint)
@@ -396,6 +499,31 @@ class KothaKeyCanvasView(
     }
 
     private fun drawTopStrip(canvas: Canvas) {
+        if (!spacebarController.isScrubbing && chipSlots.isNotEmpty() && !isSensitiveField) {
+            val radius = 8f * density
+            for (i in chipSlots.indices) {
+                val slot = chipSlots[i]
+                val isAccentKind = slot.item.kind == SuggestionKind.LANGUAGE_TOGGLE ||
+                    slot.item.kind == SuggestionKind.CALCULATOR ||
+                    slot.item.kind == SuggestionKind.DATE_CHIP ||
+                    slot.item.kind == SuggestionKind.UNDO
+                val fill = when {
+                    i == pressedChipIndex -> keyPressedPaint
+                    i == 0 && slot.item.kind == SuggestionKind.PRIMARY -> chipPrimaryFillPaint
+                    isAccentKind -> chipPrimaryFillPaint
+                    else -> chipSecondaryFillPaint
+                }
+                val border = if (i == 0 || isAccentKind) chipAccentBorderPaint else chipBorderPaint
+                val textPaint = if (isAccentKind) chipAccentTextPaint else chipTextPaint
+
+                canvas.drawRoundRect(slot.rect, radius, radius, fill)
+                canvas.drawRoundRect(slot.rect, radius, radius, border)
+                val baseline = slot.rect.centerY() - ((textPaint.descent() + textPaint.ascent()) * 0.5f)
+                canvas.drawText(slot.displayLabel, slot.rect.centerX(), baseline, textPaint)
+            }
+            return
+        }
+
         val stripCenterY = (paddingTop + toolbarBottomPx) * 0.5f
         val leftX = paddingLeft + (14f * density)
         val rightX = width - paddingRight - (14f * density)
@@ -451,7 +579,6 @@ class KothaKeyCanvasView(
         val baseline = key.centerY - ((textPaint.descent() + textPaint.ascent()) * 0.5f)
         canvas.drawText(label, key.centerX, baseline, textPaint)
 
-        // Subtle secondary top-right hint (Bangla phonetic hint or top-row number hint)
         val hint = key.spec.effectiveHint(uppercase)
         if (!hint.isNullOrEmpty()) {
             val hx = key.visualRight - (4.5f * density)
@@ -459,7 +586,6 @@ class KothaKeyCanvasView(
             canvas.drawText(hint, hx, hy, hintTextPaint)
         }
 
-        // Shift one-shot indicator dot
         if (key.spec.type == KeyType.SHIFT &&
             (shiftStateMachine.state == ShiftState.ONE_SHOT || shiftStateMachine.state == ShiftState.HELD)
         ) {
@@ -519,6 +645,18 @@ class KothaKeyCanvasView(
     }
 
     private fun handlePointerDown(pointerId: Int, x: Float, y: Float) {
+        // Check Suggestion Strip chips first
+        if (y >= paddingTop && y <= toolbarBottomPx && chipSlots.isNotEmpty() && !isSensitiveField) {
+            val chipIdx = chipSlots.indexOfFirst { it.rect.contains(x, y) }
+            if (chipIdx >= 0) {
+                activeChipPointerId = pointerId
+                pressedChipIndex = chipIdx
+                feedbackController.onKeyPress(this, KeyType.CHARACTER, config)
+                invalidate()
+                return
+            }
+        }
+
         val hitKey = KeyboardLayoutEngine.findKeyAt(computedKeys, x, y) ?: return
         statusOverride = null
 
@@ -555,6 +693,8 @@ class KothaKeyCanvasView(
     }
 
     private fun handlePointerMove(pointerId: Int, x: Float, y: Float) {
+        if (pointerId == activeChipPointerId) return
+
         val session = activePointers.get(pointerId) ?: return
 
         if (pointerId == activeSpacePointerId) {
@@ -571,7 +711,6 @@ class KothaKeyCanvasView(
 
         if (session.lockedKey.spec.type != KeyType.CHARACTER) return
 
-        // FlorisBoard #3361 Guard: Only switch locked key if finger decisively leaves hysteresis margin.
         if (session.lockedKey.containsWithHysteresis(x, y, keyHysteresisPx)) {
             return
         }
@@ -588,6 +727,17 @@ class KothaKeyCanvasView(
     }
 
     private fun handlePointerUp(pointerId: Int) {
+        if (pointerId == activeChipPointerId) {
+            val idx = pressedChipIndex
+            activeChipPointerId = MotionEvent.INVALID_POINTER_ID
+            pressedChipIndex = -1
+            if (idx in chipSlots.indices) {
+                listener.onSuggestionSelected(chipSlots[idx].item)
+            }
+            invalidate()
+            return
+        }
+
         val session = activePointers.get(pointerId) ?: return
         activePointers.remove(pointerId)
 
@@ -618,7 +768,6 @@ class KothaKeyCanvasView(
             popupController.dismiss()
         }
 
-        // Commit strictly using the LOCKED key/label (FlorisBoard #3361 guard — never re-hit-test on UP)
         when (session.lockedKey.spec.type) {
             KeyType.CHARACTER -> {
                 listener.onCommitText(session.lockedLabel)

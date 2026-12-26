@@ -49,6 +49,15 @@
     - **Sandbox & Accessibility Constraints:** `IMKInputController` runs as a background agent (`LSBackgroundOnly`); avoid relying on Accessibility permissions where standard `IMKTextInput` client callbacks suffice.
     - **Unicode NFC/NFD Differences:** macOS APIs/filesystem frequently touch NFD forms; keeping KothaKey's Pure-Kotlin canonical normalizer in `commonMain` eliminates OS-level NFC/NFD divergence!
 
-## 4. Clean-Room Legal Policy
+## 4. Phase 3 Feature Evaluation & Anti-Jitter Design Notes
+
+- **Evaluated & Included in Phase 3 (High User Value, Tiny Footprint, 100% KMP-clean):**
+  - *Original Clean-Room Lexicon + Casual-Roman Skeleton:* `<50 KB` compiled size, `<2 MB` RAM, zero GPL/MPL risk, removes Shift/Symbol friction for everyday Bangladeshi users (`amra`, `hothat`, `chad`, `dukkho`, `brahmonbaria`, `biggan`, `shringkhola`, `valobashi`).
+  - *Zero-Regret Instant Word Toggle, Offline Bigrams, URL/Email Auto-English Guard, Smart Punctuation + Transient Undo, Personal Spelling Memory (Room), and Stretch Inline Pure-Kotlin Calculator (`=`) + Offline Date Chip (`LocalDateSnapshot`):* All zero-network, zero `java.*`/`android.*` in shared engines, deterministic O(1)/O(k) latency.
+- **Suggestion Bar Anti-Jitter Guard (HeliBoard #2965):**
+  - The top suggestion strip keeps a fixed 36dp/30dp height inside `KothaKeyCanvasView` regardless of chip count (0–3 chips) so the keyboard never jumps vertically. Long words (`ব্রাহ্মণবাড়িয়া`, `বিশ্ববিদ্যালয়`) are measured and ellipsized cleanly within their slot width.
+- **Deferred to Phase 4 / Phase 5:** Visual Juktakkhor Drawer, 1-Tap `১২৩↔123` toolbar button, OTP-safe Clipboard/Snippets Vault, Emoji Picker, Voice Handoff (Phase 4); Theme Studio, Material You, Per-App Language Memory, Local JSON Export/Import (Phase 5).
+
+## 5. Clean-Room Legal Policy
 
 - Zero code or phonetic tables copied from GPL/MPL projects (Avro, OpenBangla, HeliBoard, FlorisBoard). All phonetic rules, layouts, and engines are authored as clean-room Kotlin.

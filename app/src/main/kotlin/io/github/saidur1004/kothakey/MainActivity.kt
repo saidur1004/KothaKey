@@ -77,6 +77,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.saidur1004.kothakey.core.data.KeyboardConfig
 import io.github.saidur1004.kothakey.core.data.KeyboardPreferencesRepository
+import io.github.saidur1004.kothakey.core.data.PersonalDictionaryRepository
+import io.github.saidur1004.kothakey.core.data.db.UserWordEntity
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
@@ -90,9 +92,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val repository = KeyboardPreferencesRepository(applicationContext)
+        val dictionaryRepository = PersonalDictionaryRepository(applicationContext)
 
         setContent {
             val config by repository.configFlow.collectAsState(initial = KeyboardConfig())
+            val learnedWords by dictionaryRepository.observeLearnedWords(100)
+                .collectAsState(initial = emptyList())
             val palette = remember(config.themeId) { KothaKeyThemes.byId(config.themeId) }
             val scope = rememberCoroutineScope()
 
@@ -112,12 +117,19 @@ class MainActivity : ComponentActivity() {
                 ) {
                     KothaKeyCompanionScreen(
                         config = config,
+                        learnedWords = learnedWords,
                         palette = palette,
                         onUpdateConfig = { transform ->
                             scope.launch { repository.updateConfig(transform) }
                         },
                         onSelectTheme = { id ->
                             scope.launch { repository.setTheme(id) }
+                        },
+                        onDeleteLearnedWord = { word ->
+                            scope.launch { dictionaryRepository.deleteWord(word) }
+                        },
+                        onClearLearnedWords = {
+                            scope.launch { dictionaryRepository.clearAll() }
                         },
                         onOpenInputSettings = {
                             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
@@ -136,9 +148,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun KothaKeyCompanionScreen(
     config: KeyboardConfig,
+    learnedWords: List<UserWordEntity>,
     palette: KothaKeyColorPalette,
     onUpdateConfig: ((KeyboardConfig) -> KeyboardConfig) -> Unit,
     onSelectTheme: (KothaKeyThemeId) -> Unit,
+    onDeleteLearnedWord: (String) -> Unit,
+    onClearLearnedWords: () -> Unit,
     onOpenInputSettings: () -> Unit,
     onShowInputMethodPicker: () -> Unit,
 ) {
@@ -185,7 +200,7 @@ private fun KothaKeyCompanionScreen(
                     color = Color(palette.primaryText),
                 )
                 Text(
-                    text = "Phase 2 • Bangla Phonetic + English",
+                    text = "Phase 3 • Smart Offline Bangla/EN Engine",
                     fontSize = 12.sp,
                     color = Color(palette.secondaryText),
                 )
@@ -265,6 +280,12 @@ private fun KothaKeyCompanionScreen(
                 config = config,
                 palette = palette,
                 onUpdateConfig = onUpdateConfig,
+            )
+            PersonalDictionaryCard(
+                words = learnedWords,
+                palette = palette,
+                onDeleteWord = onDeleteLearnedWord,
+                onClearAll = onClearLearnedWords,
             )
             PrivacyGuaranteeCard(palette = palette)
         }
@@ -803,20 +824,16 @@ private fun SettingSwitchRow(
 @Composable
 private fun BanglaTestPromptsCard(palette: KothaKeyColorPalette) {
     val examples = listOf(
-        "kShoma" to "ক্ষমা",
-        "brahmoNobaRiya" to "ব্রাহ্মণবাড়িয়া",
-        "swadhInota" to "স্বাধীনতা",
-        "rZam / rZangk" to "র‍্যাম / র‍্যাংক",
-        "sUrzo / karzo" to "সূর্য / কার্য",
-        "jNGan / bijNGan" to "জ্ঞান / বিজ্ঞান",
-        "bOIjNGanik" to "বৈজ্ঞানিক",
-        "sOUndorzo" to "সৌন্দর্য",
-        "uddeshZo / protZek" to "উদ্দেশ্য / প্রত্যেক",
-        "shrriNgkhola" to "শৃঙ্খলা",
-        "onjoli / krriSNo" to "অঞ্জলি / কৃষ্ণ",
-        "tottwo / proshno" to "তত্ত্ব / প্রশ্ন",
-        "du:kho / cha^d" to "দুঃখ / চাঁদ",
-        "hoThat`" to "হঠাৎ",
+        "amra / hothat" to "আমরা / হঠাৎ (No Shift!)",
+        "chad / dukkho" to "চাঁদ / দুঃখ (Casual)",
+        "brahmonbaria" to "ব্রাহ্মণবাড়িয়া",
+        "biggan / shringkhola" to "বিজ্ঞান / শৃঙ্খলা",
+        "valo / kori / tar" to "ভালো·ভাল / করি·কড়ি / তার·তাঁর",
+        "hello / office / pdf" to "1-tap EN Toggle chip",
+        "assalamu → Space" to "Bigram: আলাইকুম",
+        "=250*4+100" to "Calc chip: ১১০০ / 1100",
+        "aj / today" to "Offline Date chip",
+        "https://kothakey.io" to "Auto-English URL guard",
     )
 
     Surface(
@@ -870,6 +887,112 @@ private fun BanglaTestPromptsCard(palette: KothaKeyColorPalette) {
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonalDictionaryCard(
+    words: List<UserWordEntity>,
+    palette: KothaKeyColorPalette,
+    onDeleteWord: (String) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(palette.appSurface),
+        border = BorderStroke(1.dp, Color(palette.keyBorder)),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Personal Spelling Memory (${words.size})",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(palette.primaryText),
+                    )
+                    Text(
+                        text = "100% offline • Disabled in Password & Incognito fields",
+                        fontSize = 11.sp,
+                        color = Color(palette.secondaryText),
+                    )
+                }
+                if (words.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onClearAll),
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(palette.surfaceElevated),
+                        border = BorderStroke(1.dp, Color(palette.keyBorder)),
+                    ) {
+                        Text(
+                            text = "Clear All",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(palette.accent),
+                        )
+                    }
+                }
+            }
+
+            if (words.isEmpty()) {
+                Text(
+                    text = "No learned words yet. Pick suggestions while typing in non-sensitive fields to remember your preferred spellings.",
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = Color(palette.secondaryText),
+                )
+            } else {
+                words.take(15).forEach { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(palette.surfaceElevated))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = entry.word,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(palette.primaryText),
+                            )
+                            Text(
+                                text = "${entry.languageCode.uppercase()} • ×${entry.frequencyBoost}",
+                                fontSize = 10.5.sp,
+                                color = Color(palette.secondaryText),
+                            )
+                        }
+                        Text(
+                            text = "Delete",
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onDeleteWord(entry.word) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(palette.accent),
+                        )
                     }
                 }
             }

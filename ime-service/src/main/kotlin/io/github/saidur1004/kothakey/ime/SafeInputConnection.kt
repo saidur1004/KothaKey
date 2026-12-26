@@ -76,6 +76,12 @@ class SafeInputConnection(private val provider: () -> InputConnection?) {
         return runCatching { ic.finishComposingText() }.getOrDefault(false)
     }
 
+    fun deleteExactCharsBeforeCursor(count: Int): Boolean {
+        if (count <= 0) return false
+        val ic = provider() ?: return false
+        return runCatching { ic.deleteSurroundingText(count, 0) }.getOrDefault(false)
+    }
+
     /**
      * Deletes one safe unit backward on committed text (handles active selections,
      * UTF-16 surrogate pairs, and Bangla ZWJ/ZWNJ joiner tails safely).

@@ -39,11 +39,23 @@ data class SnippetEntity(
 
 @Dao
 interface UserWordDao {
+    @Query("SELECT * FROM user_words ORDER BY frequencyBoost DESC, lastUsedEpochMs DESC LIMIT :limit")
+    fun observeAllWords(limit: Int = 200): Flow<List<UserWordEntity>>
+
     @Query("SELECT * FROM user_words WHERE languageCode = :lang ORDER BY frequencyBoost DESC, lastUsedEpochMs DESC LIMIT :limit")
     suspend fun topWords(lang: String, limit: Int = 50): List<UserWordEntity>
 
+    @Query("SELECT * FROM user_words WHERE word = :word LIMIT 1")
+    suspend fun findByWord(word: String): UserWordEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: UserWordEntity)
+
+    @Query("DELETE FROM user_words WHERE word = :word")
+    suspend fun deleteWord(word: String)
+
+    @Query("DELETE FROM user_words")
+    suspend fun clearAll()
 }
 
 @Dao

@@ -50,34 +50,41 @@ KothaKey preserves Bangladeshi Avro Phonetic muscle memory via a **100% clean-ro
 - [x] Companion App **Live Typing Sandbox** (classic `EditText`, Compose multiline `OutlinedTextField`, Password field, IME action test field)
 - [x] Automated unit tests (27/27) + pre-release APK published via `v0.1.0-alpha.1` for real-phone testing
 
-### Phase 2 — Clean-Room Bangla Phonetic Engine (v1.0 Core, TDD-First) *(Built on `dev` → `v0.2.0-alpha.1`, Pending Phone Verification)*
+### Phase 2 — Clean-Room Bangla Phonetic Engine (v1.0 Core, TDD-First) *(Approved, Verified on 16KB AVD & Merged to `main`)*
 - [x] Versioned clean-room Avro-compatible rule parser (longest-match + prefix/suffix context rules) in KMP-clean `:engine-phonetic`
 - [x] Raw Roman buffer, composing region, Smart Phonetic Backspace, `BanglaGraphemeSplitter` & `বাং`↔`EN` instant language toggle
 - [x] Optional Bangla phonetic key hints (lowercase + shifted) & Bengali digits (`০–৯`) toggle
 - [x] 891 cross-platform Golden Test Vectors (`golden_phonetic_vectors.json`) + `<1ms` per-keystroke benchmark (~0.001ms avg)
 
-### Phase 3 — Offline Suggestions, Ambiguity Ranking & Personal Memory (v1.0 Core)
-- [ ] Compact offline Bangla & English binary trie dictionaries (`:engine-suggestions`, KMP-clean)
-- [ ] Ambiguous spelling ranking (`ভালো`/`ভাল`, `করি`/`কড়ি`, `তার`/`তাঁর`, `পড়ো`/`পরো`) + Bangladeshi fuzzy aliases (`bh`/`v`, `sh`/`s`, `z`/`j`, `ee`/`i`, `oo`/`u`)
-- [ ] Candidate bar UI with **Instant Word Toggle** (`hello` ↔ `হেল্লো`, `ami` ↔ `আমি`)
-- [ ] On-device Personal Spelling Memory (strictly disabled in sensitive/incognito fields)
+### Phase 3 — Smart Offline Bangla/English Engine & Avro-Superior Features *(Built on `dev` → `v0.3.0-alpha.1`, Pending Phone Verification)*
+- [x] License-verified clean-room compact offline Bangla & English lexicon (`THIRD_PARTY_NOTICES.md`, zero GPL/MPL, `<50 KB` footprint)
+- [x] **Casual-Roman Skeleton Index** (`amra`→`আমরা`, `hothat`→`হঠাৎ`, `chad`→`চাঁদ`, `dukkho`→`দুঃখ`, `brahmonbaria`→`ব্রাহ্মণবাড়িয়া`, `biggan`→`বিজ্ঞান`, `shringkhola`→`শৃঙ্খলা`, `valobashi`→`ভালোবাসি`) + Ambiguity pairs (`ভালো`/`ভাল`, `করি`/`কড়ি`, `তার`/`তাঁর`, `পড়ো`/`পরো`)
+- [x] **Zero-Regret Instant Word Toggle** (1-tap `EN` chip in Bangla mode for `hello`/`office`/`pdf` + optional `বাং` chip in English mode)
+- [x] **Adaptive Personal Spelling Memory** (Room `user_words` with `@Volatile` snapshot, strictly disabled in Password/Incognito & Direct Boot pre-unlock, view/delete UI in `:app`)
+- [x] **Lightweight Offline Bigram Next-Word Prediction** (`আসসালামু`→`আলাইকুম`, `কেমন`→`আছেন`/`আছো`, `ভালো`→`আছি`/`লাগে`, `thank`→`you`)
+- [x] **URL / Email / `@mention` Auto-English Guard** (`https://`, `www.`, `@gmail`, `@handle` automatically preserve raw ASCII for that token)
+- [x] **Smart Punctuation & Transient Undo Chip** (double-space → `। ` / `. `, pre-punctuation space auto-trim, 1-tap `↩ Undo` chip)
+- [x] **Inline Pure-Kotlin Offline Calculator (`=250*4+100` → `১১০০` / `1100`) & Offline Date Chip (`aj`/`today`)**
+- [x] Fixed-height anti-jitter Canvas Suggestion Bar with deterministic width ellipsizing (HeliBoard #2965 guard)
 
-### Phase 4 — Customization, Productivity Tools & Settings Studio (v1.0 Complete)
-- [ ] Full Compose Settings UI (Appearance, Layout & Typing, Bangla Phonetic, Sound & Haptic, Privacy Center)
-- [ ] Quick Access Toolbar (`১২৩`↔`123` digit toggle, `৳`, `।`, Snippets)
-- [ ] Local Clipboard History (Pinned + auto-expire + `EXTRA_IS_SENSITIVE` / OTP guard)
+### Phase 4 — Productivity Drawers, Clipboard & Offline Tools (v1.0 Complete)
+- [ ] Visual Juktakkhor (`ক্ষ`/`জ্ঞ`/`র‍্য`/`হ্ম`/`ঞ্জ`) Quick Drawer
+- [ ] 1-Tap `১২৩ ↔ 123` digit toggle right in the Quick Access Toolbar + `৳` / `।` shortcuts
+- [ ] OTP-Safe Ephemeral & Pinned Local Clipboard History (`EXTRA_IS_SENSITIVE` guard) + Quick Snippets Vault
 - [ ] Offline Emoji Picker (`androidx.emoji2`)
-- [ ] In-app searchable Phonetic Cheat-Sheet + upgraded Live Sandbox
+- [ ] Zero-Internet System Voice IME Handoff button (`switchToNextInputMethod` / system speech intent)
+- [ ] In-app searchable Phonetic Cheat-Sheet
 
-### Phase 5 — Testing, Profiling, Real-Device Dogfooding & Play Store Launch (v1.0 Release)
+### Phase 5 — Theme Studio, Multi-OEM Profiling & Play Store Launch (v1.0 Release)
+- [ ] Bangla-Balanced Theme Studio (custom colors, typography metrics) + Android 12+ Material You dynamic option
+- [ ] Per-App Language Mode Memory + Offline Local JSON Export/Import (personal dictionary & snippets across Android/Windows/macOS, zero cloud)
 - [ ] Compose UI tests + UI Automator / ADB IME test scripts + memory/frame profiling
 - [ ] Multi-OEM matrix (Samsung One UI, Xiaomi HyperOS, Realme/OPPO ColorOS, Transsion, Pixel) & app matrix (WhatsApp, Messenger, Chrome, Firefox, Compose, banking/password)
 - [ ] 2–3 weeks daily-driver dogfooding → GitHub Secrets release signing → Play Store Data Safety & launch
 
 ### Phase 6 — Android Polish (v1.5)
-- [ ] URL / Email / Code auto-English detection & per-app language mode memory
-- [ ] One-handed mode, custom Theme Studio color/background picker, Material You dynamic option
-- [ ] Offline local JSON export/import for personal dictionary & snippets (zero cloud)
+- [ ] One-handed mode & Tablet/Foldable split layout tuning
+- [ ] Optional secondary Bangla layouts (Probhat / National) if requested by users
 
 ### Phase 7 — Windows PC IME via KMP + TSF (v2.0)
 - [ ] Convert `:engine-phonetic`, `:engine-suggestions`, and shared specs to Kotlin Multiplatform (`jvm`, `mingwX64`)
