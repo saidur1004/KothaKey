@@ -124,6 +124,11 @@ class KothaKeyInputMethodService : InputMethodService(), KothaKeyCanvasView.Keyb
         super.onFinishInputView(finishingInput)
     }
 
+    override fun onWindowHidden() {
+        keyboardView?.cancelAllActiveInput()
+        super.onWindowHidden()
+    }
+
     override fun onUpdateSelection(
         oldSelStart: Int,
         oldSelEnd: Int,

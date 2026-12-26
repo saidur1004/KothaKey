@@ -35,7 +35,15 @@ class KeyPopupPreviewController(context: Context) {
     }
 
     fun show(anchor: View, key: ComputedKey, label: String) {
-        if (!anchor.isAttachedToWindow || anchor.windowToken == null || label.isEmpty()) return
+        if (!anchor.isAttachedToWindow ||
+            !anchor.isShown ||
+            anchor.windowVisibility != View.VISIBLE ||
+            anchor.windowToken == null ||
+            label.isEmpty()
+        ) {
+            dismiss()
+            return
+        }
 
         val keyWidth = (key.visualRight - key.visualLeft)
         val popupWidth = (keyWidth * 1.38f).coerceAtLeast(44f * density).toInt()
@@ -61,6 +69,9 @@ class KeyPopupPreviewController(context: Context) {
             } else {
                 popupWindow.showAtLocation(anchor, Gravity.NO_GRAVITY, clampedX, targetY)
             }
+        }.onFailure {
+            // Safely absorb WindowManager.BadTokenException / detached window races
+            dismiss()
         }
     }
 
