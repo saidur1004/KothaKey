@@ -40,7 +40,7 @@ KothaKey preserves Bangladeshi Avro Phonetic muscle memory via a **100% clean-ro
 - [x] Add `LICENSE`, on-demand `.github/workflows/release-android.yml` & lightweight `pr-check.yml`, plus all 8 mandatory docs
 - [x] Pass unit tests, lint, `assembleDebug`, Zero-Internet manifest audit & 16 KB `zipalign` verification
 
-### Phase 1 — Vertical Slice Custom Canvas IME (`dev` → `v0.1.0-alpha.1`) *(Built — Pending Phone Verification)*
+### Phase 1 — Vertical Slice Custom Canvas IME (`v0.1.0-alpha.1`) *(Approved & Merged to `main`)*
 - [x] Full English QWERTY, Shift (single-tap + double-tap Caps Lock + hold-shift multi-touch), `?123` & `=\<` symbol layouts
 - [x] Dynamic `imeOptions` Enter key (`Search`, `Send`, `Done`, `Next`, `Go`, `Prev`, `IME_FLAG_NO_ENTER_ACTION`)
 - [x] Multi-touch `pointerId` tracking + Key Popup Preview with FlorisBoard #3361 release lock
@@ -50,11 +50,11 @@ KothaKey preserves Bangladeshi Avro Phonetic muscle memory via a **100% clean-ro
 - [x] Companion App **Live Typing Sandbox** (classic `EditText`, Compose multiline `OutlinedTextField`, Password field, IME action test field)
 - [x] Automated unit tests (27/27) + pre-release APK published via `v0.1.0-alpha.1` for real-phone testing
 
-### Phase 2 — Clean-Room Bangla Phonetic Engine (v1.0 Core, TDD-First)
-- [ ] Versioned clean-room Avro-compatible rule parser (longest-match + prefix/suffix context rules) in KMP-clean `:engine-phonetic`
-- [ ] Raw Roman buffer, composing region, Smart Phonetic Backspace & Bangla/English instant layout toggle
-- [ ] Optional Bangla phonetic key hints on QWERTY keys
-- [ ] 500+ cross-platform Golden Test Vectors covering conjuncts (`ক্ষ`, `জ্ঞ`, `ঞ্জ`, `ক্ষ্ম`), kar-phala, `র‍্য`/`র্য`, `ৎ`/`ঃ`/`ঁ`
+### Phase 2 — Clean-Room Bangla Phonetic Engine (v1.0 Core, TDD-First) *(Built on `dev` → `v0.2.0-alpha.1`, Pending Phone Verification)*
+- [x] Versioned clean-room Avro-compatible rule parser (longest-match + prefix/suffix context rules) in KMP-clean `:engine-phonetic`
+- [x] Raw Roman buffer, composing region, Smart Phonetic Backspace, `BanglaGraphemeSplitter` & `বাং`↔`EN` instant language toggle
+- [x] Optional Bangla phonetic key hints (lowercase + shifted) & Bengali digits (`০–৯`) toggle
+- [x] 891 cross-platform Golden Test Vectors (`golden_phonetic_vectors.json`) + `<1ms` per-keystroke benchmark (~0.001ms avg)
 
 ### Phase 3 — Offline Suggestions, Ambiguity Ranking & Personal Memory (v1.0 Core)
 - [ ] Compact offline Bangla & English binary trie dictionaries (`:engine-suggestions`, KMP-clean)

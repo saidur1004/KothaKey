@@ -4,7 +4,7 @@
 
 ## 1. Cross-Platform Shared Core Tests (`commonMain`-clean)
 - [x] `:engine-phonetic`: Pure-Kotlin NFC normalization (`য়`/`ড়`/`ঢ়`, `ো`/`ৌ`), `র‍্য` (ZWJ) vs `র্য` (Ref), `ZWNJ`, `ৎ`/`ঃ`/`ঁ`, Golden Test Vectors
-- [ ] `:engine-phonetic` (Phase 2): 500+ cross-platform Golden Phonetic Vectors (conjuncts, kar-phala, context rules, phonetic backspace)
+- [x] `:engine-phonetic` (Phase 2): 891 cross-platform Golden Phonetic Vectors (`golden_phonetic_vectors.json`: conjuncts, kar-phala, context rules, `র‍্য`/`র্য`, `ৎ`/`ঃ`/`ঁ`/`ং`, digits/punct) + Smart Phonetic Backspace + `BanglaGraphemeSplitter` + `<1ms` benchmark (~0.001ms avg)
 - [x] `:engine-suggestions`: Baseline contract test (Phase 3: ambiguity ranking & Bangladeshi fuzzy alias tests)
 
 ## 2. Android IME & Data Unit Tests (`./gradlew testDebugUnitTest test`)

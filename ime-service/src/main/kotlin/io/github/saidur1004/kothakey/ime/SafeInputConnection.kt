@@ -3,6 +3,7 @@ package io.github.saidur1004.kothakey.ime
 import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
+import io.github.saidur1004.kothakey.engine.phonetic.BanglaGraphemeSplitter
 
 /**
  * Null-safe, conservative wrapper around Android's [InputConnection].
@@ -13,6 +14,8 @@ import android.view.inputmethod.InputConnection
  * - Syncs cursor/selection offsets from onUpdateSelection.
  * - Uses KEYCODE_DEL when a non-empty text selection is active so selected ranges
  *   delete cleanly in both Compose BasicTextField/OutlinedTextField and classic EditText.
+ * - Uses BanglaGraphemeSplitter on committed text so deleting র‍্য or ্‌ never strands
+ *   invisible orphan ZWJ/ZWNJ joiners.
  * - Uses DPAD_LEFT/DPAD_RIGHT key events for Spacebar cursor scrubbing so Compose's
  *   internal EditingBuffer never desyncs.
  */
@@ -74,17 +77,27 @@ class SafeInputConnection(private val provider: () -> InputConnection?) {
     }
 
     /**
-     * Deletes one character backward (or deletes the active selection cleanly).
+     * Deletes one safe unit backward on committed text (handles active selections,
+     * UTF-16 surrogate pairs, and Bangla ZWJ/ZWNJ joiner tails safely).
      */
     fun deleteBackward(): Boolean {
         val ic = provider() ?: return false
         return runCatching {
             val selectedText = ic.getSelectedText(0)
             if (!selectedText.isNullOrEmpty() || hasActiveSelection()) {
-                // Deleting via KEYCODE_DEL handles selections consistently across Compose & EditText.
                 sendKeyClick(ic, KeyEvent.KEYCODE_DEL)
                 return@runCatching true
             }
+
+            val before = ic.getTextBeforeCursor(6, 0)
+            if (!before.isNullOrEmpty()) {
+                val deleteUnits = BanglaGraphemeSplitter.lastDeleteUnitLength(before)
+                if (deleteUnits > 1) {
+                    val deleted = ic.deleteSurroundingText(deleteUnits, 0)
+                    if (deleted) return@runCatching true
+                }
+            }
+
             val deleted = ic.deleteSurroundingTextInCodePoints(1, 0)
             if (!deleted) {
                 sendKeyClick(ic, KeyEvent.KEYCODE_DEL)

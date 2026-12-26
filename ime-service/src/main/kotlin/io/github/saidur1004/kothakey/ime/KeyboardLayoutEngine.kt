@@ -1,5 +1,8 @@
 package io.github.saidur1004.kothakey.ime
 
+import io.github.saidur1004.kothakey.engine.phonetic.InputMode
+import io.github.saidur1004.kothakey.engine.phonetic.KothaKeyPhoneticEngine
+
 /**
  * Keyboard layout models and pure geometry calculator (no Android View dependency).
  *
@@ -29,12 +32,18 @@ data class KeySpec(
     val primaryLabel: String,
     val shiftLabel: String? = null,
     val hintLabel: String? = null,
+    val shiftHintLabel: String? = null,
     val weight: Float = 1f,
     val type: KeyType = KeyType.CHARACTER,
 ) {
     fun effectiveLabel(uppercase: Boolean): String {
         if (!uppercase) return primaryLabel
         return shiftLabel ?: primaryLabel
+    }
+
+    fun effectiveHint(uppercase: Boolean): String? {
+        if (uppercase && shiftHintLabel != null) return shiftHintLabel
+        return hintLabel
     }
 
     val isSpecialAppearance: Boolean
@@ -76,15 +85,49 @@ data class ComputedKey(
 
 object KeyboardLayoutEngine {
 
-    private val numberRow: List<KeySpec> = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+    private val asciiNumberRow: List<KeySpec> = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
         .map { KeySpec(id = "num_$it", primaryLabel = it) }
+
+    private val bengaliNumberRow: List<KeySpec> = listOf("১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০")
+        .mapIndexed { idx, digit -> KeySpec(id = "num_bn_$idx", primaryLabel = digit) }
 
     fun buildRows(
         page: KeyboardPage,
         showNumberRow: Boolean,
         enterAction: EnterActionType,
-        languageBadge: String = "EN",
+        inputMode: InputMode = InputMode.ENGLISH_QWERTY,
+        showBanglaKeyHints: Boolean = true,
+        useBengaliDigits: Boolean = false,
     ): List<List<KeySpec>> {
+        val isBangla = inputMode == InputMode.BANGLA_PHONETIC
+        val numberRow = if (isBangla && useBengaliDigits) bengaliNumberRow else asciiNumberRow
+        val languageBadge = if (isBangla) "বাং" else "EN"
+        val spaceLabel = if (isBangla) "বাংলা • ফোনেটিক" else "English"
+        val bottomRightPunct = if (isBangla) "।" else "."
+
+        val banglaHints = KothaKeyPhoneticEngine.qwertyBanglaHints
+        val banglaShiftedHints = KothaKeyPhoneticEngine.qwertyBanglaShiftedHints
+
+        fun alphaKey(ch: String, fallbackHint: String? = null): KeySpec {
+            val hint = if (isBangla && showBanglaKeyHints) {
+                banglaHints[ch] ?: fallbackHint
+            } else {
+                fallbackHint
+            }
+            val shiftHint = if (isBangla && showBanglaKeyHints) {
+                banglaShiftedHints[ch]
+            } else {
+                null
+            }
+            return KeySpec(
+                id = "alpha_$ch",
+                primaryLabel = ch,
+                shiftLabel = ch.uppercase(),
+                hintLabel = hint,
+                shiftHintLabel = shiftHint,
+            )
+        }
+
         val rows = mutableListOf<List<KeySpec>>()
         when (page) {
             KeyboardPage.ALPHA_QWERTY -> {
@@ -94,21 +137,16 @@ object KeyboardLayoutEngine {
                 val topHints = if (showNumberRow) null else listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
                 val row1Chars = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p")
                 rows += row1Chars.mapIndexed { idx, ch ->
-                    KeySpec(
-                        id = "alpha_$ch",
-                        primaryLabel = ch,
-                        shiftLabel = ch.uppercase(),
-                        hintLabel = topHints?.getOrNull(idx),
-                    )
+                    alphaKey(ch, fallbackHint = topHints?.getOrNull(idx))
                 }
                 rows += listOf("a", "s", "d", "f", "g", "h", "j", "k", "l").map { ch ->
-                    KeySpec(id = "alpha_$ch", primaryLabel = ch, shiftLabel = ch.uppercase())
+                    alphaKey(ch)
                 }
                 rows.add(
                     buildList {
                         add(KeySpec(id = "key_shift", primaryLabel = "⇧", weight = 1.5f, type = KeyType.SHIFT))
                         listOf("z", "x", "c", "v", "b", "n", "m").forEach { ch ->
-                            add(KeySpec(id = "alpha_$ch", primaryLabel = ch, shiftLabel = ch.uppercase()))
+                            add(alphaKey(ch))
                         }
                         add(KeySpec(id = "key_backspace", primaryLabel = "⌫", weight = 1.5f, type = KeyType.BACKSPACE))
                     }
@@ -117,8 +155,8 @@ object KeyboardLayoutEngine {
                     KeySpec(id = "key_sym", primaryLabel = "?123", weight = 1.45f, type = KeyType.SWITCH_SYMBOLS),
                     KeySpec(id = "char_comma", primaryLabel = ",", weight = 0.9f),
                     KeySpec(id = "key_lang", primaryLabel = languageBadge, weight = 1.05f, type = KeyType.LANGUAGE_SWITCH),
-                    KeySpec(id = "key_space", primaryLabel = "KothaKey", weight = 4.05f, type = KeyType.SPACE),
-                    KeySpec(id = "char_period", primaryLabel = ".", weight = 0.9f),
+                    KeySpec(id = "key_space", primaryLabel = spaceLabel, weight = 4.05f, type = KeyType.SPACE),
+                    KeySpec(id = "char_period", primaryLabel = bottomRightPunct, weight = 0.9f),
                     KeySpec(id = "key_enter", primaryLabel = enterAction.displayLabel, weight = 1.65f, type = KeyType.ENTER),
                 )
             }
@@ -141,7 +179,7 @@ object KeyboardLayoutEngine {
                     KeySpec(id = "key_alpha", primaryLabel = "ABC", weight = 1.45f, type = KeyType.SWITCH_ALPHA),
                     KeySpec(id = "sym1_comma", primaryLabel = ",", weight = 0.9f),
                     KeySpec(id = "sym1_dari", primaryLabel = "।", weight = 1.05f),
-                    KeySpec(id = "key_space", primaryLabel = "Space", weight = 4.05f, type = KeyType.SPACE),
+                    KeySpec(id = "key_space", primaryLabel = spaceLabel, weight = 4.05f, type = KeyType.SPACE),
                     KeySpec(id = "sym1_period", primaryLabel = ".", weight = 0.9f),
                     KeySpec(id = "key_enter", primaryLabel = enterAction.displayLabel, weight = 1.65f, type = KeyType.ENTER),
                 )
@@ -167,7 +205,7 @@ object KeyboardLayoutEngine {
                     KeySpec(id = "key_alpha", primaryLabel = "ABC", weight = 1.45f, type = KeyType.SWITCH_ALPHA),
                     KeySpec(id = "sym2_lt", primaryLabel = "<", weight = 0.9f),
                     KeySpec(id = "sym2_gt", primaryLabel = ">", weight = 1.05f),
-                    KeySpec(id = "key_space", primaryLabel = "Space", weight = 4.05f, type = KeyType.SPACE),
+                    KeySpec(id = "key_space", primaryLabel = spaceLabel, weight = 4.05f, type = KeyType.SPACE),
                     KeySpec(id = "sym2_dari", primaryLabel = "।", weight = 0.9f),
                     KeySpec(id = "key_enter", primaryLabel = enterAction.displayLabel, weight = 1.65f, type = KeyType.ENTER),
                 )
@@ -224,7 +262,6 @@ object KeyboardLayoutEngine {
             val rowBottom = currentTop + rowHeight
 
             val totalWeight = rowKeys.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
-            // Center the 9-key home row (a..l) symmetrically while extending outer hitboxes to screen edges.
             val isHomeRowNine = page == KeyboardPage.ALPHA_QWERTY &&
                 rowKeys.size == 9 &&
                 rowKeys.all { it.type == KeyType.CHARACTER }
@@ -236,7 +273,6 @@ object KeyboardLayoutEngine {
                 val cellWidth = usableWidth * (keySpec.weight / totalWeight)
                 val cellRight = currentLeft + cellWidth
 
-                // Extend edge hit targets all the way to keyboard left/right bounds
                 val hitLeft = if (colIndex == 0) leftPx else currentLeft
                 val hitRight = if (colIndex == rowKeys.lastIndex) leftPx + widthPx else cellRight
 

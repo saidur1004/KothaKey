@@ -7,60 +7,48 @@
 - **Project:** KothaKey (`io.github.saidur1004.kothakey`)
 - **Local Path:** `D:\NativeAppProjects\KothaKey`
 - **Remote:** `https://github.com/saidur1004/KothaKey.git` (Public, Proprietary `LICENSE`)
-- **Current Version / Milestone Tag:** `0.1.0-alpha01` / Pre-release tag `v0.1.0-alpha.1` (on `dev`)
-- **Current Phase:** **Phase 1 — Vertical Slice Custom Canvas IME complete on `dev`** → awaiting real Android phone testing & user approval before merging `dev` → `main`
-- **Branches:** Strictly 2 branches — `main` (clean Step A baseline `f8962f0`) and `dev` (Phase 1 implementation)
-
-## Verified Local Environment (2026-12-25)
-
-- **OS:** Windows 11 Pro (`10.0.26300`)
-- **CPU:** AMD Ryzen 5 PRO 5650GE (6 cores / 12 threads, Virtualization enabled)
-- **RAM:** `13.9 GB` total (`6.1 GB` free)
-- **Disk Free:** `C:` `113.6 GB`, `D:` `79.5 GB`
-- **JDK / SDK / Gradle:** Temurin JDK `21.0.12.1 LTS`, Android SDK API `34–37` (`compileSdk/targetSdk = 36`, `minSdk = 26`), Gradle `9.3.1`, AGP `9.1.1`, Kotlin `2.3.10`, KSP `2.3.6`
+- **Current Version / Milestone Tag:** `0.2.0-alpha01` (`versionCode = 2`) / Pre-release tag `v0.2.0-alpha.1` (on `dev`)
+- **Current Phase:** **Phase 2 — Clean-Room KMP-Ready Avro-Style Bangla Phonetic Engine complete on `dev`** → awaiting real Android phone testing & user approval before merging `dev` → `main`
+- **Branches:** Strictly 2 branches — `main` (approved Phase 1 + Step A hardening `966a2c5`) and `dev` (Phase 2 implementation)
 
 ## Completed Work
 
-### Step A — Foundation, KMP Purity & On-Demand CI/CD (on `main` & `dev`)
-- Upgraded `:engine-phonetic` `BanglaUnicodeNormalizer.kt` to 100% Pure Kotlin (`commonMain`-clean, zero `java.text.Normalizer`) + cross-platform Golden Test Vectors.
-- Added `ACTION_USER_UNLOCKED` Direct Boot transition in `KothaKeyInputMethodService.kt`.
-- Added proprietary root `LICENSE`, `.github/workflows/release-android.yml` (on-demand `v*` / `workflow_dispatch`), `.github/workflows/pr-check.yml`, and updated all 8 mandatory docs with KMP Android→Windows(TSF)→macOS(IMK) strategy and Avro-superior phonetic roadmap.
+### Step A — Phase 1 Approval, Hardening & `dev` → `main` Merge (`966a2c5`)
+- Verified `ACTION_USER_UNLOCKED` Direct Boot receiver (`RECEIVER_NOT_EXPORTED`, `runCatching` unregister in `onDestroy`, zero pre-unlock CE DataStore/Room access) and backup exclusion rules (`allowBackup="false"`, `dataExtractionRules`, `fullBackupContent="false"`).
+- Hardened `KeyPopupPreviewController.show()` against detached/invisible window `BadTokenException` races and added `onWindowHidden()` cleanup in `KothaKeyInputMethodService`.
+- Fast-forward merged approved Phase 1 from `dev` → `main` and pushed both branches to `origin`.
 
-### Step B — Phase 1: Vertical Slice Custom Canvas IME (on `dev` ONLY)
-- **Layout & State Engines (`:ime-service`):**
-  - `KeyboardLayoutEngine.kt`: English QWERTY (+ optional Number Row with fallback top-row number hints), `?123` Primary Symbols (with `৳` Taka & `।` Dari), `=\<` Secondary Symbols, dynamic density/orientation/height-scale rect calculation with edge-to-edge hit-targets.
-  - `ShiftStateMachine.kt`: Single-tap one-shot, double-tap Caps Lock (320ms window), multi-touch Hold-Shift + tap letters, and sentence auto-capitalization.
-  - `EnterActionResolver.kt`: Dynamic `imeOptions` (`Search`, `Send`, `Done`, `Next`, `Go`, `Prev`, `Newline`) strictly honoring `IME_FLAG_NO_ENTER_ACTION`.
-  - `SpacebarCursorController.kt`: Touch-slop protected horizontal swipe cursor scrubbing that cancels pending space commit.
-- **Custom Canvas View & Guards (`:ime-service`):**
-  - `KothaKeyCanvasView.kt`: Hardware-accelerated `Canvas` keyboard with zero allocations in `onDraw`, strict `pointerId` multi-touch, FlorisBoard #3361 hysteresis lock on key release, Backspace hold-to-repeat with safe timer cleanup (`UP`/`POINTER_UP`/`CANCEL`/`onFinishInputView`/`onDetachedFromWindow`), instant 5-theme switching (`Light`, `Dark`, `OLED True Black`, `Soft Slate`, `Heritage Minimal`), and Android 16 Edge-to-Edge `WindowInsetsCompat` bottom padding.
-  - `KeyPopupPreviewController.kt`: Lightweight floating `PopupWindow` key preview clamped inside keyboard bounds.
-  - `KeyboardFeedbackController.kt`: Zero-permission native haptic (`View.performHapticFeedback`) + `AudioManager.playSoundEffect`.
-  - `SafeInputConnection.kt`: Compose `OutlinedTextField`/`BasicTextField` & classic `EditText` safe commit, selection-aware `deleteBackward()`, `DPAD_LEFT/RIGHT` cursor steps, and `onUpdateSelection` sync.
-- **Companion App (`:app`):**
-  - Upgraded `MainActivity.kt` with segmented tabs (**Setup & Sandbox** + **Themes & Controls**), Live Typing Sandbox (Classic multiline `EditText`, Compose multiline `OutlinedTextField`, Password auto-incognito field, Search & Send IME action fields with live trigger log), plus live controls for Number Row, Haptic, Sound, Auto-Cap, Key Shape (`Rounded`/`Pill`/`Classic`/`Borderless`), and Keyboard Height (`80%–130%`).
+### Step B — Phase 2: Clean-Room Bangla Phonetic Engine (on `dev` ONLY)
+- **Pure Kotlin (`commonMain`-clean) Engine (`:engine-phonetic`, zero `java.*`/`android.*` imports, zero regex):**
+  - `PhoneticRuleSpec.kt` & `KothaKeyPhoneticEngine.kt`: O(1) ASCII first-char bucket dispatch + deterministic longest-match + prefix/suffix context rules (vowel/consonant/digit/boundary/exact), automatic consonant-consonant hasanta joining, inherent `'o'` separation, `rZ` → `র‍্য` (`Ra+ZWJ+্+Ya`) vs `rz`/`ry` → `র্য` (`Ref+Ya`), `য়`/`ড়`/`ঢ়`/`ৎ`/`ঃ`/`ঁ`/`ং`, Bengali digits (`০–৯`), Dari (`।`), Taka (`৳`), and escape sequences (`..`, ``.` ``, ``:` ``, `,,`, `` ` ``).
+  - `BanglaUnicodeNormalizer.kt`: Upgraded with malformed combining-order folding (`(য|ড|ঢ)+্+় → (য়|ড়|ঢ়)+্`) and split vowel sign canonicalization (`ে+া` / `া+ে → ো`, `ে+ৗ` / `ৗ+ে → ৌ`) while strictly preserving `ZWJ`/`ZWNJ`.
+  - `BanglaGraphemeSplitter.kt`: Safe committed-text backspace unit calculator (surrogate pairs, `র‍্য` ZWJ tail, `্+ZWNJ` — never strands orphan joiners).
+  - `PhoneticSession.kt`: Production `AvroPhoneticSession` retaining raw Roman buffer + live Bangla output for Smart Phonetic Backspace and exposing `WordTogglePair` for Phase 3 Instant Word Toggle.
+- **Cross-Platform Golden Test Suite & Benchmark:**
+  - `engine-phonetic/src/test/resources/golden_phonetic_vectors.json`: **891** curated Bangla words, complex conjuncts, districts, daily phrases, digits & punctuation vectors (including all 40 showcase words: `ক্ষমা`, `ব্রাহ্মণবাড়িয়া`, `স্বাধীনতা`, `র‍্যাম`, `র‍্যাংক`, `সূর্য`, `কার্য`, `জ্ঞান`, `বিজ্ঞান`, `উদ্দেশ্য`, `প্রত্যেক`, `বৈজ্ঞানিক`, `সৌন্দর্য`, `দুঃখ`, `চাঁদ`, `হঠাৎ`, `প্রশ্ন`, `শৃঙ্খলা`, `অঞ্জলি`, `কৃষ্ণ`, `তত্ত্ব`, `ইংরেজি`, etc.).
+  - `PhoneticPerformanceTest.kt`: Verified **111,000 incremental keystrokes in ~73–115 ms** (**~0.0007–0.0010 ms/keystroke**, ~1,000× faster than `<1ms` target).
+- **IME & Companion App Integration (`:ime-service` & `:app`):**
+  - Activated `বাং` ↔ `EN` language switch; Spacebar shows `বাংলা • ফোনেটিক` vs `English`.
+  - Top strip shows live Bangla composing preview on the left + raw Roman buffer on the right.
+  - Safe `setComposingText` / `finishComposingText` on Space/Enter/punctuation/cursor jump/window hide, Smart Phonetic Backspace while composing, `BanglaGraphemeSplitter` backspace on committed text, and strict English-only + no-compose + no-learning lock on Password/OTP/Email/URI/Incognito fields.
+  - Added optional Bangla Phonetic Key Hints (lowercase & shifted `T/D/N/S/R/O/I/U/Z/Y` hints) + Bengali Digits (`০–৯`) toggle + **Bangla Phonetic Test Prompts** card in `:app` Sandbox.
 
-## Build, Test & Security Verification Log (Phase 1 — 2026-12-25)
+## Build, Test & Security Verification Log (Phase 2 — 2026-12-26)
 
-- **`./gradlew testDebugUnitTest test lint assembleDebug --no-daemon`:** **BUILD SUCCESSFUL (49s)** — 0 lint errors across all Android modules.
-- **Unit Tests:** **27 / 27 passed (0 failures, 0 errors)** across 10 test suites:
-  - `:engine-phonetic`: `BanglaUnicodeNormalizerTest` (4/4)
-  - `:engine-suggestions`: `SuggestionEngineTest` (1/1)
-  - `:core-design`: `KothaKeyThemeSpecTest` (3/3)
-  - `:core-data`: `KeyboardConfigTest` (1/1)
-  - `:ime-service`: `EditorSecurityGuardTest` (4/4), `EnterActionResolverTest` (2/2), `KeyboardLayoutEngineTest` (4/4), `ShiftStateMachineTest` (4/4), `SpacebarCursorControllerTest` (3/3)
-  - `:app`: `AppMetadataTest` (1/1)
-- **KMP Purity Audit:** **PASS** — zero `java.*` or `android.*` imports in `:engine-phonetic` or `:engine-suggestions`.
+- **`./gradlew testDebugUnitTest test lint assembleDebug --no-daemon`:** **BUILD SUCCESSFUL (1m 7s)** — **0 lint errors**, 0 compiler warnings.
+- **Unit Tests:** **36 / 36 test methods passed (0 failures, 0 errors)** across 13 test suites — validating **891 / 891 Golden Phonetic Vectors** + 111,000-keystroke benchmark (`avg ~0.0010 ms/keystroke`).
+- **KMP Purity Audit:** **PASS** — zero `java.*` or `android.*` imports in `:engine-phonetic` and `:engine-suggestions`.
 - **Merged Manifest Permission Audit:** **PASS** — ZERO `INTERNET`, ZERO `ACCESS_NETWORK_STATE`, ZERO `READ_CONTACTS`, ZERO `VIBRATE`.
-- **Debug APK & 16 KB Alignment:** `app-debug.apk` = `12.67 MB`; `zipalign -c -P 16 -v 4` → **Verification successful (exit 0)**.
+- **Debug APK & 16 KB Alignment:** `app-debug.apk` = `12.30 MB`; `zipalign -c -P 16 -v 4` → **Verification successful (exit 0)**.
 
-## Known Issues / Notes
+## Known Limitations (By Design for Phase 2)
 
-- Language toggle key (`EN`) currently displays a placeholder strip hint (`"Bangla Phonetic Engine arrives in Phase 2"`) until Phase 2 implements the Clean-Room Avro Phonetic Engine.
+- Offline Bangla/English dictionary suggestions, ambiguous spelling ranking (`ভালো`/`ভাল`, `করি`/`কড়ি`), Bangladeshi fuzzy alias ranking (`bh`/`v`, `sh`/`s`), Instant Word Toggle chip (`hello`↔`হেল্লো`), and Personal Spelling Memory arrive in **Phase 3**.
+- In strict rule-based mode (before Phase 3 dictionary ranking), adjacent consonants automatically join unless separated by `'o'` or `` ` `` (e.g., `amora` → `আমরা`, `brahmoNobaRiya` → `ব্রাহ্মণবাড়িয়া`).
 - `dev` has NOT been merged into `main` pending physical Android phone testing and explicit user approval.
 
 ## Next Step
 
-1. User downloads `v0.1.0-alpha.1` test APK from GitHub Releases and verifies Phase 1 on a physical Android phone.
-2. Fix any reported UX/OEM quirks on `dev`, then merge Phase 1 into `main` upon user approval.
-3. Begin **Phase 2 — Clean-Room Bangla Phonetic Engine (TDD-first, KMP-clean)** on `dev`.
+1. User tests `v0.2.0-alpha.1` APK on a physical Android phone using the Bangla Phonetic Test Prompts.
+2. Fix any reported UX/rule/IME quirks on `dev`, then merge Phase 2 into `main` upon user approval.
+3. Begin **Phase 3 — Offline Suggestions, Ambiguity Ranking, Instant Word Toggle & Personal Memory** on `dev`.

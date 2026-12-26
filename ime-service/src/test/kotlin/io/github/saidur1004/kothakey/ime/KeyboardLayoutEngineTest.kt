@@ -1,11 +1,34 @@
 package io.github.saidur1004.kothakey.ime
 
+import io.github.saidur1004.kothakey.engine.phonetic.InputMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyboardLayoutEngineTest {
+
+    @Test
+    fun banglaPhoneticLayout_showsBanglaSpacebarHintsDariAndOptionalBengaliDigits() {
+        val rows = KeyboardLayoutEngine.buildRows(
+            page = KeyboardPage.ALPHA_QWERTY,
+            showNumberRow = true,
+            enterAction = EnterActionType.NEWLINE,
+            inputMode = InputMode.BANGLA_PHONETIC,
+            showBanglaKeyHints = true,
+            useBengaliDigits = true,
+        )
+        assertEquals("১", rows[0][0].primaryLabel)
+        assertEquals("ক", rows[1][0].hintLabel) // q -> ক
+        val tKey = rows[1].first { it.primaryLabel == "t" }
+        assertEquals("ত", tKey.effectiveHint(uppercase = false))
+        assertEquals("ট", tKey.effectiveHint(uppercase = true))
+
+        val bottomRow = rows.last()
+        assertEquals("বাং", bottomRow.first { it.type == KeyType.LANGUAGE_SWITCH }.primaryLabel)
+        assertEquals("বাংলা • ফোনেটিক", bottomRow.first { it.type == KeyType.SPACE }.primaryLabel)
+        assertEquals("।", bottomRow[4].primaryLabel)
+    }
 
     @Test
     fun alphaQwerty_buildsExpectedRowCountWithAndWithoutNumberRow() {

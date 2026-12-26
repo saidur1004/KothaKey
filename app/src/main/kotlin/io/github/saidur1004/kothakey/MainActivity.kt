@@ -174,7 +174,7 @@ private fun KothaKeyCompanionScreen(
                     color = Color(palette.primaryText),
                 )
                 Text(
-                    text = "Phase 1 Vertical Slice • Offline First",
+                    text = "Phase 2 • Bangla Phonetic + English",
                     fontSize = 12.sp,
                     color = Color(palette.secondaryText),
                 )
@@ -238,6 +238,7 @@ private fun KothaKeyCompanionScreen(
                 onShowInputMethodPicker = onShowInputMethodPicker,
             )
             LiveTypingSandboxCard(palette = palette)
+            BanglaTestPromptsCard(palette = palette)
             ThemePresetStrip(
                 palette = palette,
                 selectedTheme = config.themeId,
@@ -632,10 +633,24 @@ private fun KeyboardControlsCard(
 
             SettingSwitchRow(
                 title = "Number Row",
-                subtitle = "Show 1–0 row above QWERTY",
+                subtitle = "Show 1–0 (or ১–০) row above QWERTY",
                 checked = config.showNumberRow,
                 palette = palette,
                 onCheckedChange = { enabled -> onUpdateConfig { it.copy(showNumberRow = enabled) } },
+            )
+            SettingSwitchRow(
+                title = "Bangla Key Hints",
+                subtitle = "Show subtle Bangla phonetic hints on keycaps",
+                checked = config.showBanglaKeyHints,
+                palette = palette,
+                onCheckedChange = { enabled -> onUpdateConfig { it.copy(showBanglaKeyHints = enabled) } },
+            )
+            SettingSwitchRow(
+                title = "Bengali Digits (০–৯)",
+                subtitle = "Use Bengali numerals in Bangla mode number row",
+                checked = config.bengaliDigitsByDefault,
+                palette = palette,
+                onCheckedChange = { enabled -> onUpdateConfig { it.copy(bengaliDigitsByDefault = enabled) } },
             )
             SettingSwitchRow(
                 title = "Haptic Feedback",
@@ -771,6 +786,83 @@ private fun SettingSwitchRow(
                 uncheckedBorderColor = Color(palette.keyBorder),
             ),
         )
+    }
+}
+
+@Composable
+private fun BanglaTestPromptsCard(palette: KothaKeyColorPalette) {
+    val examples = listOf(
+        "kShoma" to "ক্ষমা",
+        "brahmoNobaRiya" to "ব্রাহ্মণবাড়িয়া",
+        "swadhInota" to "স্বাধীনতা",
+        "rZam / rZangk" to "র‍্যাম / র‍্যাংক",
+        "sUrzo / karzo" to "সূর্য / কার্য",
+        "jNGan / bijNGan" to "জ্ঞান / বিজ্ঞান",
+        "bOIjNGanik" to "বৈজ্ঞানিক",
+        "sOUndorzo" to "সৌন্দর্য",
+        "uddeshZo / protZek" to "উদ্দেশ্য / প্রত্যেক",
+        "shrriNgkhola" to "শৃঙ্খলা",
+        "onjoli / krriSNo" to "অঞ্জলি / কৃষ্ণ",
+        "tottwo / proshno" to "তত্ত্ব / প্রশ্ন",
+        "du:kho / cha^d" to "দুঃখ / চাঁদ",
+        "hoThat`" to "হঠাৎ",
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(palette.appSurface),
+        border = BorderStroke(1.dp, Color(palette.keyBorder)),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Bangla Phonetic Test Prompts",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(palette.primaryText),
+            )
+            Text(
+                text = "Switch to বাং mode and try typing these in either Sandbox field above (':' is on ?123, '^' & '`' are on =\\<):",
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                color = Color(palette.secondaryText),
+            )
+            examples.chunked(2).forEach { pairRow ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    pairRow.forEach { (roman, bangla) ->
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(palette.surfaceElevated),
+                            border = BorderStroke(1.dp, Color(palette.keyBorder)),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = bangla,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(palette.primaryText),
+                                )
+                                Text(
+                                    text = roman,
+                                    fontSize = 10.5.sp,
+                                    color = Color(palette.accent),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

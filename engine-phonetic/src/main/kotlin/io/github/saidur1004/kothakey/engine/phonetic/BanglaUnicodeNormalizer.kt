@@ -12,10 +12,13 @@ package io.github.saidur1004.kothakey.engine.phonetic
  *    - য (U+09AF) + ় (U+09BC) -> য় (U+09DF)
  *    - ড (U+09A1) + ় (U+09BC) -> ড় (U+09DC)
  *    - ঢ (U+09A2) + ় (U+09BC) -> ঢ় (U+09DD)
- * 2. Split two-part Bangla dependent vowel signs -> canonical single code points:
+ * 2. Malformed combining order (nukta after hasanta):
+ *    - (য|ড|ঢ) + ্ (U+09CD) + ় (U+09BC) -> (য়|ড়|ঢ়) + ্
+ * 3. Split two-part Bangla dependent vowel signs -> canonical single code points:
  *    - ে (U+09C7) + া (U+09BE) -> ো (U+09CB)
  *    - ে (U+09C7) + ৗ (U+09D7) -> ৌ (U+09CC)
- * 3. Explicit ZWJ (U+200D) and ZWNJ (U+200C) joiners are preserved verbatim so
+ *    - Also folds reversed malformed split vowel pairs (া+ে -> ো, ৗ+ে -> ৌ).
+ * 4. Explicit ZWJ (U+200D) and ZWNJ (U+200C) joiners are preserved verbatim so
  *    র‍্য (Ra + ZWJ + Hasanta + Ya) stays distinct from র্য (Ref + Ya).
  */
 object BanglaUnicodeNormalizer {
@@ -61,27 +64,26 @@ object BanglaUnicodeNormalizer {
         while (i < n) {
             val c = input[i]
             val next = if (i + 1 < n) input[i + 1] else '\u0000'
+            val next2 = if (i + 2 < n) input[i + 2] else '\u0000'
 
             when {
-                // Canonical nukta composition
-                c == YA && next == NUKTA -> {
-                    out.append(YYA)
+                // Malformed combining order: base + hasanta + nukta -> precomposed nukta + hasanta
+                next == HASANTA && next2 == NUKTA && (c == YA || c == DDA || c == DDHA) -> {
+                    out.append(composeNukta(c))
+                    out.append(HASANTA)
+                    i += 3
+                }
+                // Canonical nukta composition: base + nukta
+                next == NUKTA && (c == YA || c == DDA || c == DDHA) -> {
+                    out.append(composeNukta(c))
                     i += 2
                 }
-                c == DDA && next == NUKTA -> {
-                    out.append(RRA)
-                    i += 2
-                }
-                c == DDHA && next == NUKTA -> {
-                    out.append(RHA)
-                    i += 2
-                }
-                // Canonical split two-part vowel sign composition
-                c == E_KAR && next == AA_KAR -> {
+                // Canonical split two-part vowel sign composition (both canonical & reversed order)
+                (c == E_KAR && next == AA_KAR) || (c == AA_KAR && next == E_KAR) -> {
                     out.append(O_KAR)
                     i += 2
                 }
-                c == E_KAR && next == AU_LENGTH_MARK -> {
+                (c == E_KAR && next == AU_LENGTH_MARK) || (c == AU_LENGTH_MARK && next == E_KAR) -> {
                     out.append(AU_KAR)
                     i += 2
                 }
@@ -92,6 +94,13 @@ object BanglaUnicodeNormalizer {
             }
         }
         return out.toString()
+    }
+
+    private fun composeNukta(base: Char): Char = when (base) {
+        YA -> YYA
+        DDA -> RRA
+        DDHA -> RHA
+        else -> base
     }
 
     fun isRaYaPhala(text: String): Boolean = text.contains(RA_YA_PHALA)

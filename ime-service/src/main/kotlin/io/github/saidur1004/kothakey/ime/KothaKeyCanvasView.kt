@@ -17,18 +17,22 @@ import android.view.ViewConfiguration
 import io.github.saidur1004.kothakey.core.data.KeyboardConfig
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
+import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
+import io.github.saidur1004.kothakey.engine.phonetic.InputMode
 
 /**
- * Hardware-accelerated Custom Canvas Keyboard View for KothaKey (Phase 1 Vertical Slice).
+ * Hardware-accelerated Custom Canvas Keyboard View for KothaKey (Phase 2: Bangla Phonetic + English).
  *
  * Design & engineering guarantees:
  * - Zero Jetpack Compose inside InputMethodService (fast cold-start, low RAM, zero GC churn).
  * - Multi-touch tracking strictly by pointerId (never array index).
  * - FlorisBoard #3361 guard: locks active key with release hysteresis so popup key == committed key.
- * - Safe Backspace hold-to-repeat timer cancelled on UP/POINTER_UP/CANCEL/finish/detach.
+ * - Safe Backspace hold-to-repeat timer cancelled on UP/POINTER_UP/CANCEL/finish/windowHidden/detach.
  * - Spacebar horizontal swipe cursor control with live top-strip indicator.
- * - Dynamic Android 16 edge-to-edge WindowInsets padding & live 5-theme switching.
+ * - Live Bangla composing preview + raw Roman buffer readout in top strip.
+ * - Optional Bangla phonetic key hints (both lowercase & shifted case-sensitive hints).
+ * - Dynamic Android 16 edge-to-edge WindowInsets padding & instant 5-theme switching.
  */
 class KothaKeyCanvasView(
     context: Context,
@@ -56,10 +60,12 @@ class KothaKeyCanvasView(
     private var config: KeyboardConfig = KeyboardConfig()
     private var palette: KothaKeyColorPalette = KothaKeyThemes.Dark
     private var currentPage: KeyboardPage = KeyboardPage.ALPHA_QWERTY
+    private var inputMode: InputMode = InputMode.BANGLA_PHONETIC
     private var enterAction: EnterActionType = EnterActionType.NEWLINE
     private var isSensitiveField: Boolean = false
-    private var languageBadge: String = "EN"
     private var statusOverride: String? = null
+    private var composingBangla: String? = null
+    private var composingRaw: String? = null
 
     private var computedKeys: List<ComputedKey> = emptyList()
     private var toolbarBottomPx: Float = 0f
@@ -79,6 +85,11 @@ class KothaKeyCanvasView(
         isSubpixelText = true
     }
     private val specialTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isSubpixelText = true
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    private val accentLabelTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         isSubpixelText = true
         typeface = Typeface.DEFAULT_BOLD
@@ -144,9 +155,10 @@ class KothaKeyCanvasView(
         val dm = resources.displayMetrics
         primaryTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 20f, dm)
         specialTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, dm)
+        accentLabelTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, dm)
         accentTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, dm)
         hintTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 9.5f, dm)
-        stripTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, dm)
+        stripTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f, dm)
         stripSubTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, dm)
         hairlinePaint.strokeWidth = density.coerceAtLeast(1f)
         keyBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
@@ -170,6 +182,7 @@ class KothaKeyCanvasView(
 
         primaryTextPaint.color = palette.primaryText.toInt()
         specialTextPaint.color = palette.primaryText.toInt()
+        accentLabelTextPaint.color = palette.accent.toInt()
         accentTextPaint.color = palette.onAccent.toInt()
         hintTextPaint.color = palette.secondaryText.toInt()
         stripTextPaint.color = palette.primaryText.toInt()
@@ -186,16 +199,21 @@ class KothaKeyCanvasView(
     }
 
     fun onEditorStarted(
+        mode: InputMode,
         enterActionType: EnterActionType,
         sensitiveField: Boolean,
         shouldAutoCap: Boolean,
     ) {
         cancelAllActiveInput()
+        inputMode = mode
         enterAction = enterActionType
         isSensitiveField = sensitiveField
         currentPage = KeyboardPage.ALPHA_QWERTY
         shiftStateMachine.reset()
-        if (config.autoCapitalize && !sensitiveField && shouldAutoCap) {
+        composingBangla = null
+        composingRaw = null
+        // Auto-capitalize ONLY in English mode on non-sensitive fields
+        if (mode == InputMode.ENGLISH_QWERTY && config.autoCapitalize && !sensitiveField && shouldAutoCap) {
             shiftStateMachine.applyAutoCapitalize(true)
         }
         statusOverride = null
@@ -203,8 +221,31 @@ class KothaKeyCanvasView(
         invalidate()
     }
 
+    fun setInputMode(newMode: InputMode) {
+        if (inputMode == newMode) return
+        inputMode = newMode
+        composingBangla = null
+        composingRaw = null
+        statusOverride = null
+        if (newMode == InputMode.BANGLA_PHONETIC) {
+            shiftStateMachine.reset()
+        }
+        rebuildKeyGeometry()
+        invalidate()
+    }
+
+    fun setComposingPreview(banglaText: String?, rawRoman: String?) {
+        composingBangla = banglaText?.takeIf { it.isNotEmpty() }
+        composingRaw = rawRoman?.takeIf { it.isNotEmpty() }
+        invalidate()
+    }
+
     fun syncAutoCapitalization(shouldAutoCap: Boolean) {
-        if (currentPage != KeyboardPage.ALPHA_QWERTY || isSensitiveField || !config.autoCapitalize) {
+        if (inputMode != InputMode.ENGLISH_QWERTY ||
+            currentPage != KeyboardPage.ALPHA_QWERTY ||
+            isSensitiveField ||
+            !config.autoCapitalize
+        ) {
             return
         }
         if (shiftStateMachine.state == ShiftState.OFF || shiftStateMachine.state == ShiftState.ONE_SHOT) {
@@ -277,7 +318,9 @@ class KothaKeyCanvasView(
             page = currentPage,
             showNumberRow = config.showNumberRow,
             enterAction = enterAction,
-            languageBadge = languageBadge,
+            inputMode = inputMode,
+            showBanglaKeyHints = config.showBanglaKeyHints,
+            useBengaliDigits = config.bengaliDigitsByDefault,
         )
 
         computedKeys = KeyboardLayoutEngine.computeKeyRects(
@@ -300,7 +343,7 @@ class KothaKeyCanvasView(
         // 1. Base keyboard canvas & bottom gesture nav matching background
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-        // 2. Top status / quick strip
+        // 2. Top status / composing preview strip
         canvas.drawRect(0f, paddingTop.toFloat(), w, toolbarBottomPx, toolbarPaint)
         canvas.drawLine(0f, paddingTop + 0.5f, w, paddingTop + 0.5f, hairlinePaint)
         canvas.drawLine(0f, toolbarBottomPx, w, toolbarBottomPx, hairlinePaint)
@@ -310,7 +353,7 @@ class KothaKeyCanvasView(
         val uppercase = currentPage == KeyboardPage.ALPHA_QWERTY && shiftStateMachine.isUppercase
         val cornerRadiusPx = config.keyShapeStyle.cornerRadiusDp * density
         val drawBorders = config.keyShapeStyle != KeyShapeStyle.BORDERLESS
-        val drawShadow = drawBorders && palette.id != io.github.saidur1004.kothakey.core.design.KothaKeyThemeId.OLED_TRUE_BLACK
+        val drawShadow = drawBorders && palette.id != KothaKeyThemeId.OLED_TRUE_BLACK
 
         for (i in computedKeys.indices) {
             val key = computedKeys[i]
@@ -360,19 +403,28 @@ class KothaKeyCanvasView(
         val dotRadius = 3.5f * density
         canvas.drawCircle(leftX + dotRadius, stripCenterY, dotRadius, accentDotPaint)
 
+        val activeBangla = composingBangla
+        val activeRaw = composingRaw
+
         val leftLabel = when {
             spacebarController.isScrubbing -> "◀  Moving Cursor  ▶"
+            activeBangla != null -> activeBangla
             statusOverride != null -> statusOverride!!
-            isSensitiveField -> "Incognito • Sensitive Field"
+            isSensitiveField -> "Incognito • English Only"
             currentPage == KeyboardPage.SYMBOLS_PRIMARY -> "Numbers & Symbols (?123)"
             currentPage == KeyboardPage.SYMBOLS_SECONDARY -> "More Symbols (=\\<)"
-            shiftStateMachine.state == ShiftState.CAPS_LOCK -> "EN • CAPS LOCK"
-            else -> "KothaKey • English QWERTY"
+            inputMode == InputMode.BANGLA_PHONETIC -> "বাংলা • ফোনেটিক"
+            shiftStateMachine.state == ShiftState.CAPS_LOCK -> "English • CAPS LOCK"
+            else -> "English • QWERTY"
         }
         val baseline = stripCenterY - ((stripTextPaint.descent() + stripTextPaint.ascent()) * 0.5f)
         canvas.drawText(leftLabel, leftX + (14f * density), baseline, stripTextPaint)
 
-        val rightLabel = if (isSensitiveField) "No Learning" else "0% Internet"
+        val rightLabel = when {
+            activeRaw != null -> activeRaw
+            isSensitiveField -> "No Learning"
+            else -> "0% Internet"
+        }
         val rightBaseline = stripCenterY - ((stripSubTextPaint.descent() + stripSubTextPaint.ascent()) * 0.5f)
         canvas.drawText(rightLabel, rightX, rightBaseline, stripSubTextPaint)
     }
@@ -391,6 +443,7 @@ class KothaKeyCanvasView(
         val textPaint = when {
             key.spec.type == KeyType.ENTER -> accentTextPaint
             key.spec.type == KeyType.SHIFT && shiftStateMachine.state == ShiftState.CAPS_LOCK -> accentTextPaint
+            key.spec.type == KeyType.LANGUAGE_SWITCH && inputMode == InputMode.BANGLA_PHONETIC -> accentLabelTextPaint
             key.spec.isSpecialAppearance || key.spec.type == KeyType.SPACE -> specialTextPaint
             else -> primaryTextPaint
         }
@@ -398,8 +451,8 @@ class KothaKeyCanvasView(
         val baseline = key.centerY - ((textPaint.descent() + textPaint.ascent()) * 0.5f)
         canvas.drawText(label, key.centerX, baseline, textPaint)
 
-        // Subtle secondary top-right hint (e.g., 1..0 on top alpha row when number row is hidden)
-        val hint = key.spec.hintLabel
+        // Subtle secondary top-right hint (Bangla phonetic hint or top-row number hint)
+        val hint = key.spec.effectiveHint(uppercase)
         if (!hint.isNullOrEmpty()) {
             val hx = key.visualRight - (4.5f * density)
             val hy = key.visualTop + (11f * density)
@@ -516,7 +569,6 @@ class KothaKeyCanvasView(
             return
         }
 
-        // Ignore move switches for Shift/Backspace/Enter/Space
         if (session.lockedKey.spec.type != KeyType.CHARACTER) return
 
         // FlorisBoard #3361 Guard: Only switch locked key if finger decisively leaves hysteresis margin.
@@ -562,7 +614,6 @@ class KothaKeyCanvasView(
             return
         }
 
-        // Dismiss popup when no character pointer remains active
         if (!hasActiveCharacterPointer()) {
             popupController.dismiss()
         }
