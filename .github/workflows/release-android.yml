@@ -51,7 +51,7 @@ jobs:
             echo "ERROR: KMP purity violation detected in shared engine!"
             exit 1
           fi
-          if grep -rnE '^\s*[^/*].*fallbackToDestructiveMigration' core-data/src/main; then
+          if grep -rnE 'fallbackToDestructiveMigration' core-data/src/main | grep -vE ':[[:space:]]*(/\*|\*|//)'; then
             echo "ERROR: fallbackToDestructiveMigration is strictly banned!"
             exit 1
           fi
