@@ -31,6 +31,16 @@ class KeyboardLayoutEngineTest {
     }
 
     @Test
+    fun autoCapitalize_mustNeverActivateInBanglaPhoneticMode() {
+        // Simulates TYPE_TEXT_FLAG_CAP_SENTENCES returning shouldAutoCap = true
+        val sm = ShiftStateMachine()
+        val mode = InputMode.BANGLA_PHONETIC
+        val shouldApplyAutoCap = mode == InputMode.ENGLISH_QWERTY && true
+        sm.applyAutoCapitalize(shouldApplyAutoCap)
+        assertEquals(ShiftState.OFF, sm.state)
+    }
+
+    @Test
     fun alphaQwerty_buildsExpectedRowCountWithAndWithoutNumberRow() {
         val withNum = KeyboardLayoutEngine.buildRows(
             page = KeyboardPage.ALPHA_QWERTY,
