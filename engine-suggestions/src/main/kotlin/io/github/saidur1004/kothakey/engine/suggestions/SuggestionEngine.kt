@@ -28,12 +28,14 @@ interface SuggestionEngine {
         mode: InputMode,
         limit: Int = 3,
         today: LocalDateSnapshot? = null,
+        includePersonalMemory: Boolean = true,
     ): List<SuggestionItem>
 
     fun suggestNextWord(
         previousWord: String,
         mode: InputMode,
         limit: Int = 3,
+        includePersonalMemory: Boolean = true,
     ): List<SuggestionItem> = emptyList()
 
     fun recordSelection(word: String, mode: InputMode)
@@ -123,6 +125,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         previousWord: String,
         mode: InputMode,
         limit: Int,
+        includePersonalMemory: Boolean,
     ): List<SuggestionItem> {
         val clean = previousWord.trim()
         if (clean.isEmpty()) return emptyList()
@@ -139,7 +142,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         }
 
         return candidates.take(limit).mapIndexed { idx, word ->
-            val personal = (personalBoosts[word] ?: 0) * 40
+            val personal = if (includePersonalMemory) (personalBoosts[word] ?: 0) * 40 else 0
             SuggestionItem(
                 text = word,
                 score = 900 - (idx * 20) + personal,
@@ -153,6 +156,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         mode: InputMode,
         limit: Int,
         today: LocalDateSnapshot?,
+        includePersonalMemory: Boolean,
     ): List<SuggestionItem> {
         if (rawQuery.isEmpty()) return emptyList()
 
@@ -198,8 +202,8 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         }
 
         return when (mode) {
-            InputMode.BANGLA_PHONETIC -> suggestBangla(rawQuery, limit, today)
-            InputMode.ENGLISH_QWERTY -> suggestEnglish(rawQuery, limit, today)
+            InputMode.BANGLA_PHONETIC -> suggestBangla(rawQuery, limit, today, includePersonalMemory)
+            InputMode.ENGLISH_QWERTY -> suggestEnglish(rawQuery, limit, today, includePersonalMemory)
             InputMode.NUMERIC_SYMBOL -> emptyList()
         }
     }
@@ -208,6 +212,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         rawQuery: String,
         limit: Int,
         today: LocalDateSnapshot?,
+        includePersonalMemory: Boolean,
     ): List<SuggestionItem> {
         val lower = rawQuery.lowercase()
         val exactBangla = KothaKeyPhoneticEngine.transliterate(rawQuery, convertDigits = false)
@@ -215,7 +220,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
 
         fun putCandidate(word: String, baseScore: Int, kind: SuggestionKind = SuggestionKind.PRIMARY, badge: String? = null) {
             val norm = BanglaUnicodeNormalizer.normalize(word)
-            val personalBonus = (personalBoosts[norm] ?: 0) * 60
+            val personalBonus = if (includePersonalMemory) (personalBoosts[norm] ?: 0) * 60 else 0
             val total = baseScore + personalBonus
             val existing = scored[norm]
             if (existing == null || total > existing.score) {
@@ -234,6 +239,18 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         if (aliases != null) {
             aliases.forEachIndexed { idx, w ->
                 putCandidate(w, 2200 - (idx * 35))
+            }
+        } else if (lower.length >= 3) {
+            // Prefix completion over casual Bangla aliases (e.g. "valob" -> "ভালোবাসা"/"ভালোবাসি")
+            var aliasPrefixHits = 0
+            for ((aliasKey, words) in OfflineLexiconData.casualBanglaAliases) {
+                if (aliasKey.length > lower.length && aliasKey.startsWith(lower)) {
+                    val top = words.firstOrNull() ?: continue
+                    val lengthPenalty = (aliasKey.length - lower.length) * 35
+                    putCandidate(top, 1650 - lengthPenalty)
+                    aliasPrefixHits++
+                    if (aliasPrefixHits >= 6) break
+                }
             }
         }
 
@@ -305,8 +322,9 @@ class KothaKeySuggestionEngine : SuggestionEngine {
 
         // F. Zero-Regret Instant English Toggle Chip (always offer raw Roman when >= 2 ASCII letters)
         val isKnownEnglish = dynamicEnglishSet.contains(lower)
+        val personalEnCount = if (includePersonalMemory) (personalBoosts[rawQuery] ?: 0) else 0
         val englishToggleChip = if (rawQuery.length >= 2 && rawQuery.all { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' || it == '-' }) {
-            val personalEn = (personalBoosts[rawQuery] ?: 0) * 80
+            val personalEn = personalEnCount * 80
             SuggestionItem(
                 text = rawQuery,
                 score = (if (isKnownEnglish) 2050 else 1200) + personalEn,
@@ -332,7 +350,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         }
         if (englishToggleChip != null && result.size < limit) {
             // If it's a known English word with strong personal preference, place prominently
-            if (isKnownEnglish && (personalBoosts[rawQuery] ?: 0) >= 2 && result.isNotEmpty()) {
+            if (isKnownEnglish && personalEnCount >= 2 && result.isNotEmpty()) {
                 result.add(0, englishToggleChip)
                 if (result.size > limit) result.removeAt(result.lastIndex)
             } else {
@@ -346,6 +364,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         rawQuery: String,
         limit: Int,
         today: LocalDateSnapshot?,
+        includePersonalMemory: Boolean,
     ): List<SuggestionItem> {
         val lower = rawQuery.lowercase()
         val isCapitalized = rawQuery.firstOrNull()?.isUpperCase() == true
@@ -358,30 +377,35 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         for (entry in dynamicEnglishWords) {
             if (entry.word == lower) {
                 val cased = applyCase(entry.word)
-                val bonus = (personalBoosts[entry.word] ?: 0) * 60
-                scored[cased] = SuggestionItem(cased, 2200 + entry.baseFrequency + bonus)
+                val bonus = if (includePersonalMemory) (personalBoosts[entry.word] ?: 0) * 60 else 0
+                scored[cased] = SuggestionItem(cased, 2300 + entry.baseFrequency + bonus)
             } else if (entry.word.startsWith(lower)) {
                 val cased = applyCase(entry.word)
-                val bonus = (personalBoosts[entry.word] ?: 0) * 60
-                val penalty = (entry.word.length - lower.length) * 20
-                scored[cased] = SuggestionItem(cased, 1500 + entry.baseFrequency - penalty + bonus)
+                val bonus = if (includePersonalMemory) (personalBoosts[entry.word] ?: 0) * 60 else 0
+                val penalty = (entry.word.length - lower.length) * 18
+                scored[cased] = SuggestionItem(cased, 1620 + entry.baseFrequency - penalty + bonus)
             }
         }
 
-        // Also match personal learned English words
-        for ((learned, count) in personalBoosts) {
-            if (learned.all { it in 'a'..'z' || it in 'A'..'Z' } && learned.lowercase().startsWith(lower)) {
-                val cased = applyCase(learned)
-                val score = 1700 + count * 80 - (learned.length - lower.length) * 15
-                val prev = scored[cased]
-                if (prev == null || score > prev.score) {
-                    scored[cased] = SuggestionItem(cased, score)
+        // Also match personal learned English words (strictly skipped in Incognito)
+        if (includePersonalMemory) {
+            for ((learned, count) in personalBoosts) {
+                if (learned.all { it in 'a'..'z' || it in 'A'..'Z' } && learned.lowercase().startsWith(lower)) {
+                    val cased = applyCase(learned)
+                    val score = 1750 + count * 80 - (learned.length - lower.length) * 15
+                    val prev = scored[cased]
+                    if (prev == null || score > prev.score) {
+                        scored[cased] = SuggestionItem(cased, score)
+                    }
                 }
             }
         }
 
         val ranked = scored.values.sortedByDescending { it.score }.toMutableList()
-        if (ranked.none { it.text.equals(rawQuery, ignoreCase = true) }) {
+        val hasExact = ranked.any { it.text.equals(rawQuery, ignoreCase = true) }
+        if (!hasExact) {
+            // Keep raw typed token visible so user is never forced into an unwanted completion,
+            // while letting high-confidence completions appear immediately beside it.
             ranked.add(0, SuggestionItem(rawQuery, 1900))
         }
 
@@ -437,6 +461,7 @@ class NoOpSuggestionEngine : SuggestionEngine {
         mode: InputMode,
         limit: Int,
         today: LocalDateSnapshot?,
+        includePersonalMemory: Boolean,
     ): List<SuggestionItem> = emptyList()
 
     override fun recordSelection(word: String, mode: InputMode) = Unit

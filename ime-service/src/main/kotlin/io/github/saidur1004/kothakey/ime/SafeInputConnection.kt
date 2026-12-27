@@ -76,6 +76,30 @@ class SafeInputConnection(private val provider: () -> InputConnection?) {
         return runCatching { ic.finishComposingText() }.getOrDefault(false)
     }
 
+    fun getTextBeforeCursor(maxChars: Int): String? {
+        if (maxChars <= 0) return ""
+        val ic = provider() ?: return null
+        return runCatching { ic.getTextBeforeCursor(maxChars, 0)?.toString() }.getOrNull()
+    }
+
+    fun selectAll(): Boolean = performContextAction(android.R.id.selectAll)
+
+    fun cut(): Boolean = performContextAction(android.R.id.cut)
+
+    fun copy(): Boolean = performContextAction(android.R.id.copy)
+
+    fun paste(): Boolean = performContextAction(android.R.id.paste)
+
+    private fun performContextAction(actionId: Int): Boolean {
+        val ic = provider() ?: return false
+        return runCatching {
+            if (hasActiveComposing()) {
+                ic.finishComposingText()
+            }
+            ic.performContextMenuAction(actionId)
+        }.getOrDefault(false)
+    }
+
     fun deleteExactCharsBeforeCursor(count: Int): Boolean {
         if (count <= 0) return false
         val ic = provider() ?: return false

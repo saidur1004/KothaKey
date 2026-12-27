@@ -5,8 +5,15 @@ import android.view.inputmethod.EditorInfo
 
 /**
  * Security policy derived from EditorInfo for every input session.
- * Automatically activates incognito behavior on password, OTP, email, URI,
- * and IME_FLAG_NO_PERSONALIZED_LEARNING fields.
+ *
+ * Strictly separates:
+ * 1. Real Password/PIN fields ([isPasswordField]): English ASCII locked, no composing,
+ *    no suggestions, no clipboard/snippets/learning/voice.
+ * 2. Regular Incognito text fields ([isIncognitoField] without [isPasswordField], e.g.
+ *    Chrome Incognito / Secret Chat via IME_FLAG_NO_PERSONALIZED_LEARNING): Bangla Phonetic
+ *    and বাং ↔ EN switching stay FULLY ENABLED with static offline suggestions, while
+ *    personal spelling memory learning/boosts, clipboard history, snippets, recent emojis,
+ *    and per-app language persistence remain strictly OFF.
  */
 data class EditorPolicy(
     val isSensitiveField: Boolean,
@@ -15,6 +22,9 @@ data class EditorPolicy(
     val forceEnglishAscii: Boolean,
     val disableComposing: Boolean,
     val isNumericOrUrlField: Boolean = false,
+    val isPasswordField: Boolean = false,
+    val isIncognitoField: Boolean = false,
+    val disablePersonalSuggestions: Boolean = false,
 )
 
 object EditorSecurityGuard {
@@ -28,6 +38,9 @@ object EditorSecurityGuard {
                 forceEnglishAscii = false,
                 disableComposing = false,
                 isNumericOrUrlField = false,
+                isPasswordField = false,
+                isIncognitoField = false,
+                disablePersonalSuggestions = false,
             )
         }
         return evaluateFlags(editorInfo.inputType, editorInfo.imeOptions)
@@ -61,15 +74,18 @@ object EditorSecurityGuard {
             inputClass == InputType.TYPE_CLASS_PHONE ||
             inputClass == InputType.TYPE_CLASS_DATETIME
 
-        val isSensitive = isPassword || isNoPersonalizedLearning
+        val isIncognito = isPassword || isNoPersonalizedLearning
 
         return EditorPolicy(
-            isSensitiveField = isSensitive,
-            disableLearning = isSensitive || isAsciiPreferred,
-            disableClipboardHistory = isPassword || isNoPersonalizedLearning,
+            isSensitiveField = isIncognito,
+            disableLearning = isIncognito || isAsciiPreferred,
+            disableClipboardHistory = isIncognito,
             forceEnglishAscii = isPassword || isAsciiPreferred || isNumericClass,
             disableComposing = isPassword || isAsciiPreferred || isNumericClass,
             isNumericOrUrlField = isNumericClass || isAsciiPreferred,
+            isPasswordField = isPassword,
+            isIncognitoField = isIncognito,
+            disablePersonalSuggestions = isIncognito,
         )
     }
 }

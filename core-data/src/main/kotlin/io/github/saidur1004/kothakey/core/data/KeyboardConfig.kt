@@ -36,7 +36,7 @@ data class KeyboardConfig(
     val onboardingCompleted: Boolean = false,
 ) {
     fun normalized(): KeyboardConfig = copy(
-        heightScale = heightScale.coerceIn(0.8f, 1.3f),
+        heightScale = heightScale.coerceIn(0.85f, 1.50f),
         hapticDurationMs = hapticDurationMs.coerceIn(0, 60),
         clipboardAutoExpireHours = clipboardAutoExpireHours.coerceIn(1, 168),
         defaultVoiceLocale = if (defaultVoiceLocale in ALLOWED_VOICE_LOCALES) defaultVoiceLocale else "bn-BD",

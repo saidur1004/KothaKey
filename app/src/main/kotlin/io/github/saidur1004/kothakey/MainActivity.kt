@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -381,19 +383,32 @@ private fun KothaKeyCompanionScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "KothaKey",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp,
-                    color = Color(palette.primaryText),
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_kothakey_logo),
+                    contentDescription = "KothaKey Logo",
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp)),
                 )
-                Text(
-                    text = copy.brandSubtitle,
-                    fontSize = 11.5.sp,
-                    color = Color(palette.secondaryText),
-                )
+                Column {
+                    Text(
+                        text = "KothaKey",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
+                        color = Color(palette.primaryText),
+                    )
+                    Text(
+                        text = copy.brandSubtitle,
+                        fontSize = 11.5.sp,
+                        color = Color(palette.secondaryText),
+                    )
+                }
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1426,7 +1441,7 @@ private fun KeyboardControlsCard(
                 label = "Keyboard Height",
                 valueLabel = "${(config.heightScale * 100).roundToInt()}%",
                 value = config.heightScale,
-                range = 0.8f..1.3f,
+                range = 0.85f..1.50f,
                 palette = palette,
                 onValueChange = { scale ->
                     val snapped = (scale * 20f).roundToInt() / 20f

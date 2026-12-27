@@ -25,10 +25,14 @@ class ImePanelAndVoiceTest {
         assertEquals(ImePanel.KEYBOARD, sm.activePanel)
         assertFalse(sm.onBackPressed())
 
-        // Sensitive fields block Clipboard and Snippets, allow Juktakkhor & Emoji
+        // Sensitive/Incognito fields block Clipboard and Snippets, allow Juktakkhor, Emoji, Tools & Help
         assertEquals(ImePanel.KEYBOARD, sm.togglePanel(ImePanel.CLIPBOARD, isSensitiveField = true))
         assertEquals(ImePanel.KEYBOARD, sm.togglePanel(ImePanel.SNIPPETS, isSensitiveField = true))
         assertEquals(ImePanel.JUKTAKKHOR, sm.togglePanel(ImePanel.JUKTAKKHOR, isSensitiveField = true))
+        assertEquals(ImePanel.TOOLS, sm.togglePanel(ImePanel.TOOLS, isSensitiveField = true))
+        assertEquals(ImePanel.HELP, sm.togglePanel(ImePanel.HELP, isSensitiveField = true))
+        assertTrue(sm.onBackPressed())
+        assertEquals(ImePanel.KEYBOARD, sm.activePanel)
         sm.resetToKeyboard()
         assertEquals(ImePanel.KEYBOARD, sm.activePanel)
     }

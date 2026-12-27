@@ -1,0 +1,279 @@
+package io.github.saidur1004.kothakey.ime
+
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.ViewGroup
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
+import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
+import io.github.saidur1004.kothakey.core.design.ThemeContrastHelper
+
+/**
+ * Lazy-initialized Quick Tools & Editing Shortcuts panel (pure Android View, zero Compose).
+ *
+ * Gives 1-tap access to Select All, Cut, Copy, Paste, Undo, Snippets, Switch IME,
+ * Help Guide, Settings, and a comfortable >=48dp Hide Keyboard (⌄) action — reachable
+ * anytime via the always-present ⊞ button on the top strip.
+ */
+class ToolsPanelView(
+    context: Context,
+    private val onEditAction: (QuickEditAction) -> Unit,
+    private val onOpenSnippets: () -> Unit,
+    private val onOpenHelp: () -> Unit,
+    private val onOpenSettings: () -> Unit,
+    private val onSwitchIme: () -> Unit,
+    private val onHideKeyboard: () -> Unit,
+    private val onClose: () -> Unit,
+) : LinearLayout(context) {
+
+    private data class ToolTile(
+        val icon: String,
+        val label: String,
+        val accent: Boolean = false,
+        val sensitiveLocked: Boolean = false,
+        val onClick: () -> Unit,
+    )
+
+    private val density = resources.displayMetrics.density
+    private var palette: KothaKeyColorPalette = KothaKeyThemes.Dark
+    private var hapticEnabled: Boolean = true
+    private var isSensitiveField: Boolean = false
+
+    private val headerBar = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private val backButton = TextView(context)
+    private val titleView = TextView(context)
+    private val hideHeaderButton = TextView(context)
+    private val gridLayout = GridLayout(context).apply {
+        columnCount = 5
+    }
+    private val tipView = TextView(context)
+    private val contentColumn = LinearLayout(context).apply {
+        orientation = VERTICAL
+    }
+    private val scrollView = ScrollView(context).apply {
+        isVerticalScrollBarEnabled = false
+        addView(
+            contentColumn,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+    }
+
+    init {
+        orientation = VERTICAL
+        buildHeader()
+        contentColumn.addView(
+            gridLayout,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+        tipView.apply {
+            text = "Tip: Spacebar ধরে রাখলে অন্য কিবোর্ডে (Gboard) যাওয়া যাবে • স্লাইড করলে কার্সর সরবে"
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(11f))
+        }
+        contentColumn.addView(
+            tipView,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+
+        addView(
+            headerBar,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)),
+        )
+        addView(
+            scrollView,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        applyPalette(palette)
+    }
+
+    private fun buildHeader() {
+        headerBar.setPadding(dp(6), dp(4), dp(6), dp(4))
+        backButton.apply {
+            text = "←"
+            contentDescription = "Back to keyboard"
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(18f))
+            typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener {
+                performTapFeedback()
+                onClose()
+            }
+        }
+        titleView.apply {
+            text = "Quick Tools • শর্টকাট"
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(8), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(13.5f))
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        hideHeaderButton.apply {
+            text = "⌄ Hide"
+            contentDescription = "Hide keyboard"
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(12.5f))
+            typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener {
+                performTapFeedback()
+                onHideKeyboard()
+            }
+        }
+
+        headerBar.addView(backButton, LayoutParams(dp(46), ViewGroup.LayoutParams.MATCH_PARENT))
+        headerBar.addView(titleView, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        headerBar.addView(hideHeaderButton, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    fun updateSensitiveState(sensitive: Boolean) {
+        if (isSensitiveField == sensitive) return
+        isSensitiveField = sensitive
+        renderTiles()
+    }
+
+    fun applyPalette(newPalette: KothaKeyColorPalette, haptic: Boolean = hapticEnabled) {
+        palette = newPalette
+        hapticEnabled = haptic
+        setBackgroundColor(palette.keyboardBackground.toInt())
+        headerBar.setBackgroundColor(palette.surfaceElevated.toInt())
+
+        val headerText = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.surfaceElevated).toInt()
+        val backText = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.specialKeyBackground).toInt()
+        val hideText = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.keyBackground).toInt()
+        val tipText = ThemeContrastHelper.ensureReadableTextColor(palette.secondaryText, palette.keyboardBackground, 3.5).toInt()
+
+        titleView.setTextColor(headerText)
+        tipView.setTextColor(tipText)
+        backButton.setTextColor(backText)
+        backButton.background = roundedDrawable(
+            fillColor = palette.specialKeyBackground.toInt(),
+            strokeColor = palette.keyBorder.toInt(),
+            radiusDp = 8f,
+        )
+        hideHeaderButton.setTextColor(hideText)
+        hideHeaderButton.background = roundedDrawable(
+            fillColor = palette.keyBackground.toInt(),
+            strokeColor = palette.keyBorder.toInt(),
+            radiusDp = 8f,
+        )
+        renderTiles()
+    }
+
+    private fun renderTiles() {
+        gridLayout.removeAllViews()
+        gridLayout.setPadding(dp(6), dp(8), dp(6), dp(4))
+
+        val tiles = listOf(
+            ToolTile("⬚", "Select All", onClick = { onEditAction(QuickEditAction.SELECT_ALL) }),
+            ToolTile("✂", "Cut", onClick = { onEditAction(QuickEditAction.CUT) }),
+            ToolTile("⧉", "Copy", onClick = { onEditAction(QuickEditAction.COPY) }),
+            ToolTile("📋", "Paste", onClick = { onEditAction(QuickEditAction.PASTE) }),
+            ToolTile("↩", "Undo", onClick = { onEditAction(QuickEditAction.UNDO) }),
+            ToolTile("⚡", "Snippets", sensitiveLocked = isSensitiveField, onClick = onOpenSnippets),
+            ToolTile("🌐", "Switch IME", accent = true, onClick = onSwitchIme),
+            ToolTile("?", "Help", onClick = onOpenHelp),
+            ToolTile("⚙", "Settings", onClick = onOpenSettings),
+            ToolTile("⌄", "Hide", accent = true, onClick = onHideKeyboard),
+        )
+
+        val margin = dp(3)
+        val accentTintBg = ThemeContrastHelper.blendOverOpaque(
+            (palette.accent and 0x00FFFFFFL) or 0x28000000L,
+            palette.keyboardBackground,
+        )
+        val accentFg = ThemeContrastHelper.ensureReadableTextColor(palette.accent, accentTintBg).toInt()
+        val normalFg = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.keyBackground).toInt()
+        val mutedFg = ThemeContrastHelper.ensureReadableTextColor(palette.secondaryText, palette.specialKeyBackground, 3.0).toInt()
+
+        tiles.forEach { tile ->
+            val bgColor = when {
+                tile.sensitiveLocked -> palette.specialKeyBackground.toInt()
+                tile.accent -> accentTintBg.toInt()
+                else -> palette.keyBackground.toInt()
+            }
+            val borderColor = if (tile.accent && !tile.sensitiveLocked) {
+                ((palette.accent and 0x00FFFFFFL) or 0x80000000L).toInt()
+            } else {
+                palette.keyBorder.toInt()
+            }
+            val textColor = when {
+                tile.sensitiveLocked -> mutedFg
+                tile.accent -> accentFg
+                else -> normalFg
+            }
+
+            val card = LinearLayout(context).apply {
+                orientation = VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(6), dp(3), dp(6))
+                background = roundedDrawable(bgColor, borderColor, 10f)
+                contentDescription = tile.label
+                alpha = if (tile.sensitiveLocked) 0.55f else 1f
+                setOnClickListener {
+                    performTapFeedback()
+                    tile.onClick()
+                }
+            }
+
+            val iconTv = TextView(context).apply {
+                text = tile.icon
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(18f))
+                setTextColor(textColor)
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            val labelTv = TextView(context).apply {
+                text = tile.label
+                gravity = Gravity.CENTER
+                maxLines = 1
+                includeFontPadding = false
+                setPadding(0, dp(4), 0, 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(10.5f))
+                setTextColor(textColor)
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            card.addView(iconTv)
+            card.addView(labelTv)
+
+            val params = GridLayout.LayoutParams().apply {
+                width = 0
+                height = dp(64)
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(margin, margin, margin, margin)
+            }
+            gridLayout.addView(card, params)
+        }
+    }
+
+    private fun performTapFeedback() {
+        if (hapticEnabled) {
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
+
+    private fun roundedDrawable(fillColor: Int, strokeColor: Int, radiusDp: Float): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fillColor)
+            cornerRadius = radiusDp * density
+            setStroke(dp(1).coerceAtLeast(1), strokeColor)
+        }
+
+    private fun dp(value: Int): Int = (value * density).toInt()
+
+    private fun clampedSp(baseSp: Float): Float {
+        val currentScale = resources.configuration.fontScale.coerceAtLeast(0.5f)
+        val targetScale = currentScale.coerceIn(0.85f, 1.5f)
+        return baseSp * (targetScale / currentScale)
+    }
+}

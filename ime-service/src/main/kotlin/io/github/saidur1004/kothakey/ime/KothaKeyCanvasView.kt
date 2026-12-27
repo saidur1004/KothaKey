@@ -20,6 +20,7 @@ import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
+import io.github.saidur1004.kothakey.core.design.ThemeContrastHelper
 import io.github.saidur1004.kothakey.engine.phonetic.InputMode
 import io.github.saidur1004.kothakey.engine.suggestions.SuggestionItem
 import io.github.saidur1004.kothakey.engine.suggestions.SuggestionKind
@@ -34,13 +35,16 @@ import io.github.saidur1004.kothakey.engine.suggestions.SuggestionKind
  * - Safe Backspace hold-to-repeat cleanup + Spacebar swipe cursor + Android 16 Edge-to-Edge insets.
  */
 enum class ToolbarAction {
+    OPEN_TOOLS,
     OPEN_JUKTAKKHOR,
     OPEN_EMOJI,
     OPEN_CLIPBOARD,
     OPEN_SNIPPETS,
     TOGGLE_DIGIT_MODE,
     LAUNCH_VOICE,
+    OPEN_HELP,
     OPEN_SETTINGS,
+    HIDE_KEYBOARD,
 }
 
 class KothaKeyCanvasView(
@@ -57,6 +61,8 @@ class KothaKeyCanvasView(
         fun onSuggestionSelected(item: SuggestionItem)
         fun onToolbarAction(action: ToolbarAction)
         fun onVoiceLocaleSelected(locale: String)
+        fun onShowInputMethodPickerRequested()
+        fun onHideKeyboardRequested()
     }
 
     private val density: Float = resources.displayMetrics.density
@@ -74,7 +80,8 @@ class KothaKeyCanvasView(
     private var currentPage: KeyboardPage = KeyboardPage.ALPHA_QWERTY
     private var inputMode: InputMode = InputMode.BANGLA_PHONETIC
     private var enterAction: EnterActionType = EnterActionType.NEWLINE
-    private var isSensitiveField: Boolean = false
+    private var isPasswordField: Boolean = false
+    private var isIncognitoField: Boolean = false
     private var statusOverride: String? = null
     private var composingBangla: String? = null
     private var composingRaw: String? = null
@@ -105,11 +112,16 @@ class KothaKeyCanvasView(
     private var toolbarSlots: List<ToolbarButtonSlot> = emptyList()
     private var voiceLocaleSlots: List<VoiceLocaleSlot> = emptyList()
     private var voiceLocalePickerOpen: Boolean = false
+    private val stripToolsRect = RectF()
+    private val stripHideRect = RectF()
     private var activeChipPointerId: Int = MotionEvent.INVALID_POINTER_ID
     private var pressedChipIndex: Int = -1
+    private var activeStripToolsPointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var activeStripHidePointerId: Int = MotionEvent.INVALID_POINTER_ID
     private var activeToolbarPointerId: Int = MotionEvent.INVALID_POINTER_ID
     private var pressedToolbarIndex: Int = -1
     private var voiceLongPressTriggered: Boolean = false
+    private var spaceLongPressTriggered: Boolean = false
     private var activeLocalePointerId: Int = MotionEvent.INVALID_POINTER_ID
     private var pressedLocaleIndex: Int = -1
 
@@ -225,6 +237,19 @@ class KothaKeyCanvasView(
         }
     }
 
+    private val spaceLongPressRunnable = Runnable {
+        if (activeSpacePointerId != MotionEvent.INVALID_POINTER_ID &&
+            !spacebarController.isScrubbing &&
+            isAttachedToWindow
+        ) {
+            spaceLongPressTriggered = true
+            spacebarController.cancel()
+            feedbackController.onKeyPress(this@KothaKeyCanvasView, KeyType.SHIFT, config)
+            listener.onShowInputMethodPickerRequested()
+            invalidate()
+        }
+    }
+
     init {
         isClickable = true
         isFocusable = false
@@ -237,19 +262,19 @@ class KothaKeyCanvasView(
         val clampedFontScale = resources.configuration.fontScale.coerceIn(0.85f, 1.5f)
         val scaledPx = density * clampedFontScale
         val bnBalance = config.banglaFontScaleBalance.coerceIn(0.85f, 1.25f)
-        primaryTextPaint.textSize = 20f * scaledPx
-        specialTextPaint.textSize = 14f * scaledPx
-        accentLabelTextPaint.textSize = 14f * scaledPx * bnBalance
-        accentTextPaint.textSize = 14f * scaledPx
-        hintTextPaint.textSize = 9.5f * scaledPx * bnBalance
-        stripTextPaint.textSize = 12.5f * scaledPx * bnBalance
-        stripSubTextPaint.textSize = 11f * scaledPx
-        chipTextPaint.textSize = 13f * scaledPx * bnBalance
-        chipAccentTextPaint.textSize = 12.5f * scaledPx * bnBalance
+        primaryTextPaint.textSize = 22.5f * scaledPx
+        specialTextPaint.textSize = 15f * scaledPx
+        accentLabelTextPaint.textSize = 15.5f * scaledPx * bnBalance
+        accentTextPaint.textSize = 15f * scaledPx
+        hintTextPaint.textSize = 10.5f * scaledPx * bnBalance
+        stripTextPaint.textSize = 13.5f * scaledPx * bnBalance
+        stripSubTextPaint.textSize = 11.5f * scaledPx
+        chipTextPaint.textSize = 14.5f * scaledPx * bnBalance
+        chipAccentTextPaint.textSize = 14f * scaledPx * bnBalance
         hairlinePaint.strokeWidth = density.coerceAtLeast(1f)
         keyBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
         chipBorderPaint.strokeWidth = (1f * density).coerceAtLeast(1f)
-        chipAccentBorderPaint.strokeWidth = (1.1f * density).coerceAtLeast(1f)
+        chipAccentBorderPaint.strokeWidth = (1.2f * density).coerceAtLeast(1f)
 
         primaryBaselineOffset = (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
         specialBaselineOffset = (specialTextPaint.descent() + specialTextPaint.ascent()) * 0.5f
@@ -288,22 +313,33 @@ class KothaKeyCanvasView(
             applyTypographyMetrics()
         }
 
-        // Subtle tinted fill for #1 suggestion chip
+        // Subtle tinted fill for #1 / toggle suggestion chips with WCAG 2.1 guaranteed text contrast
         val accentInt = palette.accent.toInt()
-        chipPrimaryFillPaint.color = (accentInt and 0x00FFFFFF) or 0x26000000
-        chipSecondaryFillPaint.color = palette.keyBackground.toInt()
-        chipBorderPaint.color = palette.keyBorder.toInt()
-        chipAccentBorderPaint.color = (accentInt and 0x00FFFFFF) or 0x80000000.toInt()
+        val chipPrimaryFillArgb = ThemeContrastHelper.blendOverOpaque(
+            (palette.accent and 0x00FFFFFFL) or 0x2B000000L,
+            palette.surfaceElevated,
+        )
+        val chipSecondaryFillArgb = ThemeContrastHelper.blendOverOpaque(
+            palette.keyBackground,
+            palette.surfaceElevated,
+        )
+        val keyBgOpaque = ThemeContrastHelper.blendOverOpaque(palette.keyBackground, palette.keyboardBackground)
+        val specialBgOpaque = ThemeContrastHelper.blendOverOpaque(palette.specialKeyBackground, palette.keyboardBackground)
 
-        primaryTextPaint.color = palette.primaryText.toInt()
-        specialTextPaint.color = palette.primaryText.toInt()
-        accentLabelTextPaint.color = accentInt
-        accentTextPaint.color = palette.onAccent.toInt()
-        hintTextPaint.color = palette.secondaryText.toInt()
-        stripTextPaint.color = palette.primaryText.toInt()
-        stripSubTextPaint.color = palette.secondaryText.toInt()
-        chipTextPaint.color = palette.primaryText.toInt()
-        chipAccentTextPaint.color = accentInt
+        chipPrimaryFillPaint.color = chipPrimaryFillArgb.toInt()
+        chipSecondaryFillPaint.color = chipSecondaryFillArgb.toInt()
+        chipBorderPaint.color = palette.keyBorder.toInt()
+        chipAccentBorderPaint.color = (accentInt and 0x00FFFFFF) or 0x99000000.toInt()
+
+        primaryTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, keyBgOpaque).toInt()
+        specialTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, specialBgOpaque).toInt()
+        accentLabelTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.accent, specialBgOpaque).toInt()
+        accentTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.onAccent, palette.accent).toInt()
+        hintTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.secondaryText, keyBgOpaque, 3.2).toInt()
+        stripTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.surfaceElevated).toInt()
+        stripSubTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.secondaryText, palette.surfaceElevated, 3.5).toInt()
+        chipTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, chipSecondaryFillArgb).toInt()
+        chipAccentTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.accent, chipPrimaryFillArgb).toInt()
         accentDotPaint.color = accentInt
 
         popupController.applyPalette(palette)
@@ -321,13 +357,15 @@ class KothaKeyCanvasView(
     fun onEditorStarted(
         mode: InputMode,
         enterActionType: EnterActionType,
-        sensitiveField: Boolean,
+        passwordField: Boolean,
+        incognitoField: Boolean,
         shouldAutoCap: Boolean,
     ) {
         cancelAllActiveInput()
         inputMode = mode
         enterAction = enterActionType
-        isSensitiveField = sensitiveField
+        isPasswordField = passwordField
+        isIncognitoField = incognitoField
         currentPage = KeyboardPage.ALPHA_QWERTY
         shiftStateMachine.reset()
         composingBangla = null
@@ -335,7 +373,7 @@ class KothaKeyCanvasView(
         suggestions = emptyList()
         chipSlots = emptyList()
         voiceLocalePickerOpen = false
-        if (mode == InputMode.ENGLISH_QWERTY && config.autoCapitalize && !sensitiveField && shouldAutoCap) {
+        if (mode == InputMode.ENGLISH_QWERTY && config.autoCapitalize && !passwordField && shouldAutoCap) {
             shiftStateMachine.applyAutoCapitalize(true)
         }
         statusOverride = null
@@ -375,7 +413,7 @@ class KothaKeyCanvasView(
     fun syncAutoCapitalization(shouldAutoCap: Boolean) {
         if (inputMode != InputMode.ENGLISH_QWERTY ||
             currentPage != KeyboardPage.ALPHA_QWERTY ||
-            isSensitiveField ||
+            isPasswordField ||
             !config.autoCapitalize
         ) {
             return
@@ -397,16 +435,20 @@ class KothaKeyCanvasView(
     fun cancelAllActiveInput() {
         stopBackspaceRepeat()
         mainHandler.removeCallbacks(voiceLongPressRunnable)
+        mainHandler.removeCallbacks(spaceLongPressRunnable)
         spacebarController.cancel()
         activeSpacePointerId = MotionEvent.INVALID_POINTER_ID
         activeShiftPointerId = MotionEvent.INVALID_POINTER_ID
         activeChipPointerId = MotionEvent.INVALID_POINTER_ID
+        activeStripToolsPointerId = MotionEvent.INVALID_POINTER_ID
+        activeStripHidePointerId = MotionEvent.INVALID_POINTER_ID
         activeToolbarPointerId = MotionEvent.INVALID_POINTER_ID
         activeLocalePointerId = MotionEvent.INVALID_POINTER_ID
         pressedChipIndex = -1
         pressedToolbarIndex = -1
         pressedLocaleIndex = -1
         voiceLongPressTriggered = false
+        spaceLongPressTriggered = false
         voiceLocalePickerOpen = false
         activePointers.clear()
         popupController.dismiss()
@@ -457,11 +499,11 @@ class KothaKeyCanvasView(
         }
 
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val toolbarHeightPx = (if (isLandscape) 32f else 38f) * density
+        val toolbarHeightPx = (if (isLandscape) 36f else 44f) * density
         toolbarBottomPx = paddingTop + toolbarHeightPx
 
-        val keyAreaTop = toolbarBottomPx + (4f * density)
-        val keyAreaHeight = (usableHeight - toolbarHeightPx - (8f * density)).coerceAtLeast(1f)
+        val keyAreaTop = toolbarBottomPx + (5f * density)
+        val keyAreaHeight = (usableHeight - toolbarHeightPx - (10f * density)).coerceAtLeast(1f)
         val rows = KeyboardLayoutEngine.buildRows(
             page = currentPage,
             showNumberRow = config.showNumberRow,
@@ -486,22 +528,44 @@ class KothaKeyCanvasView(
 
     private fun rebuildSuggestionChips() {
         val usableWidth = (width - paddingLeft - paddingRight).toFloat()
+        val verticalMargin = 4f * density
+        val top = paddingTop + verticalMargin
+        val bottom = (toolbarBottomPx - verticalMargin).coerceAtLeast(top + 10f)
+        val horizontalPad = 6f * density
+        val gap = 5f * density
+        val toolsWidth = 44f * density
+
+        if (usableWidth > 0f && toolbarBottomPx > paddingTop) {
+            stripToolsRect.set(
+                paddingLeft + horizontalPad,
+                top,
+                paddingLeft + horizontalPad + toolsWidth,
+                bottom,
+            )
+            stripHideRect.set(
+                width - paddingRight - horizontalPad - toolsWidth,
+                top,
+                width - paddingRight - horizontalPad,
+                bottom,
+            )
+        } else {
+            stripToolsRect.setEmpty()
+            stripHideRect.setEmpty()
+        }
+
         if (suggestions.isEmpty() || usableWidth <= 0f || toolbarBottomPx <= paddingTop) {
             chipSlots = emptyList()
             return
         }
 
-        val horizontalPad = 8f * density
-        val gap = 6f * density
-        val verticalMargin = 4f * density
         val count = suggestions.size
+        val chipsLeftStart = stripToolsRect.right + gap
+        val availableChipsWidth = (width - paddingRight - horizontalPad - chipsLeftStart).coerceAtLeast(60f * density)
         val totalGaps = gap * (count - 1)
-        val slotWidth = ((usableWidth - horizontalPad * 2f - totalGaps) / count).coerceAtLeast(40f * density)
-        val top = paddingTop + verticalMargin
-        val bottom = (toolbarBottomPx - verticalMargin).coerceAtLeast(top + 10f)
+        val slotWidth = ((availableChipsWidth - totalGaps) / count).coerceAtLeast(40f * density)
 
         val slots = ArrayList<ChipSlot>(count)
-        var left = paddingLeft + horizontalPad
+        var left = chipsLeftStart
         for (i in 0 until count) {
             val item = suggestions[i]
             val rect = RectF(left, top, left + slotWidth, bottom)
@@ -520,7 +584,7 @@ class KothaKeyCanvasView(
             } else {
                 chipTextPaint
             }
-            val maxTextWidth = (slotWidth - 12f * density).coerceAtLeast(16f * density)
+            val maxTextWidth = (slotWidth - 10f * density).coerceAtLeast(16f * density)
             val ellipsized = ellipsizeToWidth(rawLabel, paint, maxTextWidth)
             slots += ChipSlot(item = item, rect = rect, displayLabel = ellipsized)
             left += slotWidth + gap
@@ -535,23 +599,24 @@ class KothaKeyCanvasView(
             return
         }
         val items = listOf(
+            Triple(ToolbarAction.OPEN_TOOLS, "⊞", false),
             Triple(ToolbarAction.OPEN_JUKTAKKHOR, "যুক্ত", false),
             Triple(ToolbarAction.OPEN_EMOJI, "😊", false),
-            Triple(ToolbarAction.OPEN_CLIPBOARD, "📋", isSensitiveField),
-            Triple(ToolbarAction.OPEN_SNIPPETS, "⚡", isSensitiveField),
+            Triple(ToolbarAction.OPEN_CLIPBOARD, "📋", isIncognitoField),
             Triple(
                 ToolbarAction.TOGGLE_DIGIT_MODE,
                 if (config.bengaliDigitsByDefault) "১২৩" else "123",
                 false,
             ),
-            Triple(ToolbarAction.LAUNCH_VOICE, "🎤", false),
+            Triple(ToolbarAction.LAUNCH_VOICE, "🎤", isIncognitoField),
+            Triple(ToolbarAction.OPEN_HELP, "?", false),
             Triple(ToolbarAction.OPEN_SETTINGS, "⚙", false),
         )
-        val horizontalPad = 6f * density
-        val gap = 4f * density
-        val verticalMargin = 3.5f * density
+        val horizontalPad = 5f * density
+        val gap = 3.5f * density
+        val verticalMargin = 4f * density
         val slotWidth = ((usableWidth - horizontalPad * 2f - gap * (items.size - 1)) / items.size)
-            .coerceAtLeast(32f * density)
+            .coerceAtLeast(30f * density)
         val top = paddingTop + verticalMargin
         val bottom = (toolbarBottomPx - verticalMargin).coerceAtLeast(top + 10f)
 
@@ -610,7 +675,7 @@ class KothaKeyCanvasView(
             statusOverride == null &&
             composingBangla == null &&
             chipSlots.isEmpty() &&
-            !isSensitiveField
+            !isPasswordField
 
     private fun ellipsizeToWidth(text: String, paint: Paint, maxWidth: Float): String {
         if (paint.measureText(text) <= maxWidth) return text
@@ -701,9 +766,19 @@ class KothaKeyCanvasView(
             return
         }
 
-        // 2. Suggestion / Utility / Voice Paste Chips
-        if (!spacebarController.isScrubbing && chipSlots.isNotEmpty() && !isSensitiveField) {
+        // 2. Suggestion / Utility / Voice Paste Chips + Always-Reachable Left ⊞ Tools Toggle
+        if (!spacebarController.isScrubbing && chipSlots.isNotEmpty() && !isPasswordField) {
             val radius = 8f * density
+            if (!stripToolsRect.isEmpty) {
+                val toolsFill = if (activeStripToolsPointerId != MotionEvent.INVALID_POINTER_ID) {
+                    keyPressedPaint
+                } else {
+                    chipSecondaryFillPaint
+                }
+                canvas.drawRoundRect(stripToolsRect, radius, radius, toolsFill)
+                canvas.drawRoundRect(stripToolsRect, radius, radius, chipBorderPaint)
+                canvas.drawText("⊞", stripToolsRect.centerX(), stripToolsRect.centerY() - chipBaselineOffset, chipTextPaint)
+            }
             for (i in chipSlots.indices) {
                 val slot = chipSlots[i]
                 val isAccentKind = slot.item.kind == SuggestionKind.LANGUAGE_TOGGLE ||
@@ -728,7 +803,7 @@ class KothaKeyCanvasView(
             return
         }
 
-        // 3. Idle Quick Access Toolbar (Juktakkhor, Emoji, Clipboard, Snippets, 123/১২৩, Voice, Settings)
+        // 3. Idle Quick Access Toolbar (⊞, যুক্ত, 😊, 📋, 123/১২৩, 🎤, ?, ⚙)
         if (isToolbarInteractive() && toolbarSlots.isNotEmpty()) {
             val radius = 8f * density
             for (i in toolbarSlots.indices) {
@@ -741,17 +816,29 @@ class KothaKeyCanvasView(
                 val border = if (slot.active) chipAccentBorderPaint else chipBorderPaint
                 val textPaint = if (slot.active) chipAccentTextPaint else chipTextPaint
                 val offset = if (slot.active) chipAccentBaselineOffset else chipBaselineOffset
+                val savedAlpha = textPaint.alpha
+                if (slot.disabled) {
+                    textPaint.alpha = 110
+                }
                 canvas.drawRoundRect(slot.rect, radius, radius, fill)
                 canvas.drawRoundRect(slot.rect, radius, radius, border)
                 canvas.drawText(slot.label, slot.rect.centerX(), slot.rect.centerY() - offset, textPaint)
+                if (slot.disabled) {
+                    textPaint.alpha = savedAlpha
+                }
             }
             return
         }
 
-        // 4. Status / Spacebar Scrubbing / Sensitive Incognito Banner
+        // 4. Status / Spacebar Scrubbing / Password or Incognito Banner (with ⌄ Hide button)
         val stripCenterY = (paddingTop + toolbarBottomPx) * 0.5f
-        val leftX = paddingLeft + (14f * density)
-        val rightX = width - paddingRight - (14f * density)
+        val leftX = paddingLeft + (12f * density)
+        val showRightHide = !stripHideRect.isEmpty && !spacebarController.isScrubbing
+        val rightX = if (showRightHide) {
+            stripHideRect.left - (8f * density)
+        } else {
+            width - paddingRight - (12f * density)
+        }
 
         val dotRadius = 3.5f * density
         canvas.drawCircle(leftX + dotRadius, stripCenterY, dotRadius, accentDotPaint)
@@ -763,7 +850,8 @@ class KothaKeyCanvasView(
             spacebarController.isScrubbing -> "◀  Moving Cursor  ▶"
             activeBangla != null -> activeBangla
             statusOverride != null -> statusOverride!!
-            isSensitiveField -> "Incognito • English Only"
+            isPasswordField -> "Incognito • English Only"
+            isIncognitoField -> "Incognito • Learning Off"
             currentPage == KeyboardPage.SYMBOLS_PRIMARY -> "Numbers & Symbols (?123)"
             currentPage == KeyboardPage.SYMBOLS_SECONDARY -> "More Symbols (=\\<)"
             inputMode == InputMode.BANGLA_PHONETIC -> "বাংলা • ফোনেটিক"
@@ -774,10 +862,25 @@ class KothaKeyCanvasView(
 
         val rightLabel = when {
             activeRaw != null -> activeRaw
-            isSensitiveField -> "No Learning"
+            isPasswordField -> "Locked"
+            isIncognitoField -> "No Learning"
             else -> "0% Internet"
         }
-        canvas.drawText(rightLabel, rightX, stripCenterY - stripSubBaselineOffset, stripSubTextPaint)
+        if (rightX - (leftX + 180f * density) > 40f * density || activeRaw != null) {
+            canvas.drawText(rightLabel, rightX, stripCenterY - stripSubBaselineOffset, stripSubTextPaint)
+        }
+
+        if (showRightHide) {
+            val radius = 8f * density
+            val hideFill = if (activeStripHidePointerId != MotionEvent.INVALID_POINTER_ID) {
+                keyPressedPaint
+            } else {
+                chipSecondaryFillPaint
+            }
+            canvas.drawRoundRect(stripHideRect, radius, radius, hideFill)
+            canvas.drawRoundRect(stripHideRect, radius, radius, chipBorderPaint)
+            canvas.drawText("⌄", stripHideRect.centerX(), stripHideRect.centerY() - chipBaselineOffset, chipTextPaint)
+        }
     }
 
     private fun drawKeyLabel(canvas: Canvas, key: ComputedKey, uppercase: Boolean) {
@@ -896,8 +999,14 @@ class KothaKeyCanvasView(
             }
         }
 
-        // 2. Suggestion / Utility / Voice Paste Chips
-        if (y >= paddingTop && y <= toolbarBottomPx && chipSlots.isNotEmpty() && !isSensitiveField) {
+        // 2. Suggestion / Utility / Voice Paste Chips + Left ⊞ Tools Toggle
+        if (y >= paddingTop && y <= toolbarBottomPx && chipSlots.isNotEmpty() && !isPasswordField) {
+            if (!stripToolsRect.isEmpty && stripToolsRect.contains(x, y)) {
+                activeStripToolsPointerId = pointerId
+                feedbackController.onKeyPress(this, KeyType.CHARACTER, config)
+                invalidate()
+                return
+            }
             val chipIdx = chipSlots.indexOfFirst { it.rect.contains(x, y) }
             if (chipIdx >= 0) {
                 activeChipPointerId = pointerId
@@ -916,13 +1025,21 @@ class KothaKeyCanvasView(
                 pressedToolbarIndex = tbIdx
                 voiceLongPressTriggered = false
                 feedbackController.onKeyPress(this, KeyType.CHARACTER, config)
-                if (toolbarSlots[tbIdx].action == ToolbarAction.LAUNCH_VOICE) {
+                if (toolbarSlots[tbIdx].action == ToolbarAction.LAUNCH_VOICE && !toolbarSlots[tbIdx].disabled) {
                     mainHandler.removeCallbacks(voiceLongPressRunnable)
                     mainHandler.postDelayed(voiceLongPressRunnable, 420L)
                 }
                 invalidate()
                 return
             }
+        }
+
+        // 4. Status Banner Right ⌄ Hide Keyboard button
+        if (y >= paddingTop && y <= toolbarBottomPx && !stripHideRect.isEmpty && stripHideRect.contains(x, y)) {
+            activeStripHidePointerId = pointerId
+            feedbackController.onKeyPress(this, KeyType.CHARACTER, config)
+            invalidate()
+            return
         }
 
         // Dismiss voice locale picker if user starts typing on keys
@@ -953,7 +1070,10 @@ class KothaKeyCanvasView(
             }
             KeyType.SPACE -> {
                 activeSpacePointerId = pointerId
+                spaceLongPressTriggered = false
                 spacebarController.onDown(x)
+                mainHandler.removeCallbacks(spaceLongPressRunnable)
+                mainHandler.postDelayed(spaceLongPressRunnable, 520L)
             }
             KeyType.CHARACTER -> {
                 if (hitKey.spec.supportsPopupPreview) {
@@ -967,6 +1087,8 @@ class KothaKeyCanvasView(
 
     private fun handlePointerMove(pointerId: Int, x: Float, y: Float) {
         if (pointerId == activeChipPointerId ||
+            pointerId == activeStripToolsPointerId ||
+            pointerId == activeStripHidePointerId ||
             pointerId == activeToolbarPointerId ||
             pointerId == activeLocalePointerId
         ) {
@@ -976,7 +1098,11 @@ class KothaKeyCanvasView(
         val session = activePointers.get(pointerId) ?: return
 
         if (pointerId == activeSpacePointerId) {
+            if (spaceLongPressTriggered) return
             val steps = spacebarController.onMove(x)
+            if (spacebarController.isScrubbing) {
+                mainHandler.removeCallbacks(spaceLongPressRunnable)
+            }
             if (steps != 0) {
                 listener.onMoveCursor(steps)
                 feedbackController.onCursorScrubTick(this, config)
@@ -1020,6 +1146,20 @@ class KothaKeyCanvasView(
             return
         }
 
+        if (pointerId == activeStripToolsPointerId) {
+            activeStripToolsPointerId = MotionEvent.INVALID_POINTER_ID
+            listener.onToolbarAction(ToolbarAction.OPEN_TOOLS)
+            invalidate()
+            return
+        }
+
+        if (pointerId == activeStripHidePointerId) {
+            activeStripHidePointerId = MotionEvent.INVALID_POINTER_ID
+            listener.onHideKeyboardRequested()
+            invalidate()
+            return
+        }
+
         if (pointerId == activeToolbarPointerId) {
             mainHandler.removeCallbacks(voiceLongPressRunnable)
             val idx = pressedToolbarIndex
@@ -1027,9 +1167,8 @@ class KothaKeyCanvasView(
             pressedToolbarIndex = -1
             if (!voiceLongPressTriggered && idx in toolbarSlots.indices) {
                 val slot = toolbarSlots[idx]
-                if (!slot.disabled) {
-                    listener.onToolbarAction(slot.action)
-                }
+                // Always forward to listener so locked actions in Incognito show a polite status explanation
+                listener.onToolbarAction(slot.action)
             }
             voiceLongPressTriggered = false
             invalidate()
@@ -1064,9 +1203,12 @@ class KothaKeyCanvasView(
         }
 
         if (pointerId == activeSpacePointerId) {
+            mainHandler.removeCallbacks(spaceLongPressRunnable)
             activeSpacePointerId = MotionEvent.INVALID_POINTER_ID
+            val wasLongPressed = spaceLongPressTriggered
+            spaceLongPressTriggered = false
             val shouldCommitSpace = spacebarController.onUp()
-            if (shouldCommitSpace) {
+            if (!wasLongPressed && shouldCommitSpace) {
                 listener.onCommitText(" ")
             }
             invalidate()

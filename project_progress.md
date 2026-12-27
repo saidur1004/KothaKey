@@ -7,9 +7,32 @@
 - **Project:** KothaKey (`io.github.saidur1004.kothakey`)
 - **Local Path:** `D:\NativeAppProjects\KothaKey`
 - **Remote:** `https://github.com/saidur1004/KothaKey.git` (Public, Proprietary `LICENSE`)
-- **Current Version / Milestone Tag:** `0.5.0-rc01` (`versionCode = 5`) / Pre-release tag **`v0.5.0-rc.1`** (on `dev`)
-- **Current Phase:** **Phase 5 (Play Store RC — Theme Studio, Material You, 3-Step Onboarding, Bangla/English i18n, Per-App Language Memory, Cloud-Free SAF JSON Backup, 3,022-word `KKLX`, 560+ Emojis, R8 Release & Play Store Package) complete on `dev`** → awaiting user's real-device verification & Play Console publishing approval before merging `dev` → `main`
-- **Branches:** Strictly 2 branches — `main` (approved Phase 4 + all 7 risk fixes `897f9e9`) and `dev` (Phase 5 RC)
+- **Current Version / Milestone Tag:** `0.4.1-alpha01` (`versionCode = 6`, monotonic upgrade over `v0.5.0-rc.1`'s `versionCode = 5`) / Pre-release tag **`v0.4.1-alpha.1`** (on `dev`)
+- **Current Phase:** **v0.4.1-alpha.1 Real-Phone Bugfix, New HD App Icon & UX Upgrade complete on `dev`** → awaiting user's real-device verification before merging `dev` → `main`
+- **Branches:** Strictly 2 branches — `main` (approved Phase 4 + all 7 risk fixes `897f9e9`) and `dev` (Phase 5 RC + `v0.4.1-alpha.1` fixes)
+
+## v0.4.1-alpha.1 — Real-Phone Bugfixes, New HD App Icon & UX Upgrades (on `dev` ONLY)
+1. **New HD Brand App Icon & Cleanup:** Cropped and resampled `appIconUncoughyt.png` into `74.8 KB` of optimized WebP Adaptive Icons (`ic_launcher` + `ic_launcher_round` full-bleed royal-cobalt background + 59% safe-zone foreground), legacy `mdpi`–`xxxhdpi` mipmaps, Android 13+ monochrome vector (`ic_launcher_monochrome`), Splash & Companion App header logo (`ic_kothakey_logo`), and `store_assets/play_store_icon_512.png` (512×512 full-bleed). Removed legacy unused vectors and deleted `appIconUncoughyt.png` after visual verification (never tracked in Git).
+2. **Critical Bug #1 Fix (WhatsApp `Ki kori` Send Composing Resurface):** Removed stale `rawWordBuffer` re-injection on `onStartInput` / `onStartInputView(restarting = true)` and added `ComposingSyncGuard` + `SafeInputConnection.getTextBeforeCursor(4)` so host Send/clear (`candidates=-1,-1`, `sel=0,0`, empty text) ALWAYS clears internal buffers without touching or re-inserting into the cleared message box. Verified via real Robolectric `KothaKeyImeServiceRegressionTest` reproducing `Ki kori` → Send/clear → next character.
+3. **Bug #2 Fix (Incognito Mode Bangla Unlock):** Split `EditorSecurityGuard.EditorPolicy` into `isPasswordField` vs `isIncognitoField` (`IME_FLAG_NO_PERSONALIZED_LEARNING`). Regular Incognito text fields now keep Bangla Phonetic, `বাং ↔ EN` switch, and static offline suggestions (`includePersonalMemory = false`) enabled with `"Incognito • Learning Off"`, while keeping personal memory learning/boosts, clipboard, snippets, recent emojis, voice, and per-app language persistence strictly OFF. Password/PIN fields remain locked to English ASCII (`"Incognito • English Only"`).
+4. **Bug #3 Fix (WCAG 2.1 Suggestion Contrast & Bottom Dismiss Arrow):** Added `ThemeContrastHelper` (WCAG 2.1 sRGB contrast `>= 4.5:1`) guaranteeing crisp readable `বাং করি` / toggle / suggestion chips across all 6 presets + all custom Studio swatches. Matched IME window `navigationBarColor` & `isAppearanceLightNavigationBars` to the keyboard palette and added `+8dp` bottom clearance above `navigationBars()` so the bottom key row never crowds Android's system `v` dismiss arrow.
+5. **UX Upgrade #5 (Bigger Comfortable Keyboard, Always-Reachable `⊞` Tools, `?` Help Guide & Spacebar IME Switcher):**
+   - Increased default key heights (`57dp` portrait / `42dp` landscape rows, `44dp` toolbar), larger crisp fonts (`22.5sp` primary), and widened Height Slider to **`85%–150%`**.
+   - Kept a left **`⊞`** (`44dp`) Tools button visible even while typing suggestions; added lazy fixed-height `ToolsPanelView` (`Select All`, `Cut`, `Copy`, `Paste`, `Undo`, `Snippets`, `Switch IME`, `Help`, `Settings`, `Hide ⌄`) and `HelpPanelView` (`?` right beside `⚙` with Bangla Phonetic cheat-sheet & shortcuts).
+   - Added **Spacebar Long-Press (`520ms`)** → safe `InputMethodManager.showInputMethodPicker()` (auto-cancelled on cursor swipe) for 1-gesture jump to Gboard or any IME.
+   - Polished Suggestion Engine prefix completion & Voice auto-insert spacing.
+
+## v0.4.1-alpha.1 Verification Log (2026-12-28)
+
+| Metric | Debug Build (`app-debug.apk`) | R8 Release / Benchmark (`app-release` / `app-benchmark`) |
+| :--- | :--- | :--- |
+| **APK Size** | `12.81 MB` | **`1.89 MB`** (`1.90 MB` benchmark) |
+| **Play Store AAB Size** | — | **`4.27 MB`** (`app-release.aab`) |
+| **Standalone IME Idle PSS** *(Companion App dead)* | — | **`33.8 MB`** (`34,610 KB`; Java `5.3 MB`, Native `18.3 MB`) |
+| **16 KB `zipalign -c -P 16 4`** | **PASS** | **PASS** |
+| **Merged Manifest Unauthorized Permissions** | **ZERO** | **ZERO** |
+| **Unit + Robolectric + SQLite Tests** | **88 / 88 PASSED (0 failures)** | **0 lint errors, 0 KMP purity violations** |
+| **16 KB AVD E2E (`KothaKey_Lite_16K`, `PAGESIZE=16384`)** | — | **PASS (`0` KothaKey logcat errors; visually verified new logo, bigger Portrait & Landscape layouts, `⊞` Tools, `?` Help, high-contrast `বাং করি` + left `⊞`, Predictive Back `True`)** |
 
 ## Step 1 — 7-Risk Hardening Completed & Synced to `main` (`897f9e9`)
 1. **Room Schema & Real SQLite Migration (`v1 → v2`):** Verified `v0.3.0-alpha.1` (`1.json`) had zero drift; upgraded `KothaKeyDatabaseMigrationTest` to real Android Native SQLite (`@SQLiteMode(NATIVE)`), proving `user_words`, `clipboard_clips`, and `quick_snippets` survive `MIGRATION_1_2` with zero destructive fallback.

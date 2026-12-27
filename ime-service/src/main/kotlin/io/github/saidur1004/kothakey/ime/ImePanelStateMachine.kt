@@ -13,6 +13,16 @@ enum class ImePanel {
     EMOJI,
     CLIPBOARD,
     SNIPPETS,
+    TOOLS,
+    HELP,
+}
+
+enum class QuickEditAction {
+    SELECT_ALL,
+    CUT,
+    COPY,
+    PASTE,
+    UNDO,
 }
 
 class ImePanelStateMachine {

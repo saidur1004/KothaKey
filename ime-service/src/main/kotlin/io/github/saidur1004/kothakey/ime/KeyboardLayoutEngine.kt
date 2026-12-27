@@ -221,19 +221,19 @@ object KeyboardLayoutEngine {
         isLandscape: Boolean,
         page: KeyboardPage,
     ): Float {
-        val clampedScale = heightScale.coerceIn(0.8f, 1.3f)
-        val toolbarDp = if (isLandscape) 32f else 38f
-        val baseRowDp = if (isLandscape) 38f else 52f
-        val numRowDp = if (isLandscape) 30f else 38f
+        val clampedScale = heightScale.coerceIn(0.85f, 1.50f)
+        val toolbarDp = if (isLandscape) 36f else 44f
+        val baseRowDp = if (isLandscape) 42f else 57f
+        val numRowDp = if (isLandscape) 33f else 42f
         val hasExtraNumberRow = page == KeyboardPage.ALPHA_QWERTY && showNumberRow
-        val verticalPaddingDp = 10f
+        val verticalPaddingDp = 12f
 
         val keyAreaDp = (4f * baseRowDp * clampedScale) +
             (if (hasExtraNumberRow) numRowDp * clampedScale else 0f) +
             verticalPaddingDp
 
         val totalDp = toolbarDp + keyAreaDp
-        val cappedDp = if (isLandscape) totalDp.coerceAtMost(220f) else totalDp
+        val cappedDp = if (isLandscape) totalDp.coerceAtMost(248f) else totalDp
         return cappedDp * density
     }
 

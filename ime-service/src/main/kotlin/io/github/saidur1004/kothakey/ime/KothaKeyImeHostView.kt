@@ -30,6 +30,12 @@ class KothaKeyImeHostView(
         fun onPanelClipboardDelete(id: Long)
         fun onPanelClipboardClearAll()
         fun onPanelOpenSnippetManager()
+        fun onPanelEditAction(action: QuickEditAction)
+        fun onPanelOpenSnippets()
+        fun onPanelOpenHelp()
+        fun onPanelOpenSettings()
+        fun onPanelSwitchIme()
+        fun onPanelHideKeyboard()
         fun onPanelCloseRequested()
     }
 
@@ -42,6 +48,8 @@ class KothaKeyImeHostView(
     private var emojiPanel: EmojiPanelView? = null
     private var clipboardPanel: ClipboardPanelView? = null
     private var snippetsPanel: SnippetsPanelView? = null
+    private var toolsPanel: ToolsPanelView? = null
+    private var helpPanel: HelpPanelView? = null
 
     private var currentConfig: KeyboardConfig = KeyboardConfig()
     private var currentPanel: ImePanel = ImePanel.KEYBOARD
@@ -81,6 +89,8 @@ class KothaKeyImeHostView(
         emojiPanel?.applyPalette(palette, currentConfig.hapticEnabled)
         clipboardPanel?.applyPalette(palette, currentConfig.hapticEnabled)
         snippetsPanel?.applyPalette(palette, currentConfig.hapticEnabled)
+        toolsPanel?.applyPalette(palette, currentConfig.hapticEnabled)
+        helpPanel?.applyPalette(palette, currentConfig.hapticEnabled)
     }
 
     private fun resolveCurrentPalette() = DynamicThemeResolver.resolve(
@@ -115,6 +125,7 @@ class KothaKeyImeHostView(
         currentSensitiveField = sensitive
         clipboardPanel?.updateState(latestClips, sensitive)
         snippetsPanel?.updateState(latestSnippets, sensitive)
+        toolsPanel?.updateSensitiveState(sensitive)
     }
 
     fun showPanel(panel: ImePanel) {
@@ -183,6 +194,36 @@ class KothaKeyImeHostView(
                 p
             }
 
+            ImePanel.TOOLS -> {
+                val p = toolsPanel ?: ToolsPanelView(
+                    context = context,
+                    onEditAction = panelCallbacks::onPanelEditAction,
+                    onOpenSnippets = panelCallbacks::onPanelOpenSnippets,
+                    onOpenHelp = panelCallbacks::onPanelOpenHelp,
+                    onOpenSettings = panelCallbacks::onPanelOpenSettings,
+                    onSwitchIme = panelCallbacks::onPanelSwitchIme,
+                    onHideKeyboard = panelCallbacks::onPanelHideKeyboard,
+                    onClose = panelCallbacks::onPanelCloseRequested,
+                ).also {
+                    toolsPanel = it
+                    it.applyPalette(palette, currentConfig.hapticEnabled)
+                    it.updateSensitiveState(currentSensitiveField)
+                }
+                p
+            }
+
+            ImePanel.HELP -> {
+                val p = helpPanel ?: HelpPanelView(
+                    context = context,
+                    onInsertSample = panelCallbacks::onPanelInsertText,
+                    onClose = panelCallbacks::onPanelCloseRequested,
+                ).also {
+                    helpPanel = it
+                    it.applyPalette(palette, currentConfig.hapticEnabled)
+                }
+                p
+            }
+
             ImePanel.KEYBOARD -> return
         }
 
@@ -208,6 +249,8 @@ class KothaKeyImeHostView(
             emojiPanel = null
             clipboardPanel = null
             snippetsPanel = null
+            toolsPanel = null
+            helpPanel = null
         }
     }
 }

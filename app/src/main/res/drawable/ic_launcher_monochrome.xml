@@ -4,9 +4,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Android 13+ Monochrome Themed App Icon (single-channel keycap silhouette with K cutout) -->
+    <!-- Android 13+ Monochrome Themed Icon matching KothaKey speech-bubble + K + 5 keycaps -->
+    <!-- Speech ring arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37,37 A18,18 0 0,1 71,37 M71,56 A18,18 0 0,1 45,67 L38,70 L40,63"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.2" />
+    <!-- Geometric K + Bangla Matra bar -->
     <path
         android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M34,30h40c3.3,0 6,2.7 6,6v32c0,3.3 -2.7,6 -6,6H34c-3.3,0 -6,-2.7 -6,-6V36c0,-3.3 2.7,-6 6,-6z M43,40v28h6V55l13,13h8L55,54l14,-14h-8L49,52V40z" />
+        android:pathData="M34,40h24v4.5H34z M37,44.5h5v17h-5z M42,51l8,-6.5v13z M55,40h5v10l10,-10h6.5L64.5,51.5 77,63h-6.8L60,53v10h-5z" />
+    <!-- 5 tactile bottom keycaps -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,74h7.5v5.5H31z M40.5,74h7.5v5.5h-7.5z M50,74h8v5.5h-8z M60,74h7.5v5.5H60z M69.5,74h7.5v5.5h-7.5z" />
 </vector>
