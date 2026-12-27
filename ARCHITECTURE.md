@@ -5,7 +5,7 @@
 ```text
 KothaKey
 ├── :engine-phonetic       (Pure Kotlin, commonMain-clean) → Clean-room Avro-compatible parser, Pure-Kotlin NFC/ZWJ normalizer, Golden Test Vectors
-├── :engine-suggestions    (Pure Kotlin, commonMain-clean) → Offline dictionary, KKLX binary lexicon reader, Bangla suffixes, Casual-Roman skeleton, Offline Emoji catalog
+├── :engine-suggestions    (Pure Kotlin, commonMain-clean) → Offline dictionary, KKLX binary lexicon reader, Bangla suffixes, Casual-Roman skeleton, Offline Emoji catalog, KMP AI Contract & AiSafetyPolicy (zero network/SDK)
 ├── :tools-lexicon-builder (Dev-only JVM CLI, NOT in APK)  → Permissive-license-enforcing KKLX binary lexicon compiler (<=2.5 MB budget)
 ├── :core-design           (Android Library → future KMP)  → Theme palettes (ARGB Long), key shape specs, layout visual tokens
 ├── :core-data             (Android Library)               → DataStore (@Volatile snapshot), DirectBootStorageHelper, Room v2 (explicit MIGRATION_1_2), ClipboardPrivacyGuard
@@ -16,9 +16,13 @@ KothaKey
 ### Process Architecture & Memory Profile (Verified on 16 KB AVD)
 - **Single-Process Architecture Retained:** KothaKey intentionally avoids `android:process=":ime"` to eliminate Room/DataStore multi-process corruption risks.
 - **Measured Standalone IME PSS (Companion App force-stopped, R8 Non-Debuggable Release/Benchmark Build):**
-  - **Idle:** **`33.5 MB`** (`34,329 KB`; Java Heap `6.3 MB`, Native Heap `18.0 MB`)
-  - **Active (all 4 lazy panels + 560+ emojis + 3,022-word `KKLX` lexicon loaded):** **`39.3 MB`** (`40,227 KB`; Java Heap `6.2 MB`, Native Heap `24.9 MB`)
+  - **Idle:** **`30.3 MB`** (`31,031 KB`; Java Heap `5.2 MB`, Native Heap `17.4 MB`)
+  - **Active (lazy panels + 560+ emojis + 3,022-word `KKLX` lexicon loaded):** **`33.6 MB`** (`34,425 KB`; Java Heap `4.9 MB`, Native Heap `21.5 MB`)
   - Hidden lazy panels and emoji glyph caches are released cleanly on `onTrimMemory()`.
+
+### Future Optional AI Add-on Boundary (See `AI_ROADMAP.md`)
+- Core `io.github.saidur1004.kothakey` stays permanently **Zero-`INTERNET` & Zero-AI-SDK** (`NoOpAiAssistantProvider` default).
+- Future AI runs strictly **out-of-process** via a separate signature-verified optional Add-on APK (`io.github.saidur1004.kothakey.ai`) using AIDL/Binder, plugging into `KothaKeyImeHostView`'s locked fixed-height `AI_ASSISTANT` panel state (`KEYBOARD | JUKTAKKHOR | EMOJI | CLIPBOARD | SNIPPETS | TOOLS | HELP | AI_ASSISTANT`) with mandatory `AiSafetyPolicy`, Preview-Diff (`Replace` / `Insert Below` / `Cancel`), and 1-tap `Undo`.
 
 ### Strict Dependency & KMP Purity Rules
 1. **Shared Core (`commonMain`-clean):** `:engine-phonetic` and `:engine-suggestions` must **never** import `android.*` or JVM-exclusive APIs (`java.text.Normalizer`, `java.io.File`, `java.util.Locale`, `String.format`). Enforced automatically by `.github/workflows/pr-check.yml`.

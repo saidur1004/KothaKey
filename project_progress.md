@@ -42,6 +42,11 @@
 | **Unit + Robolectric + Real SQLite Tests** | **88 / 88 PASSED (0 failures)** | **0 lint errors, 0 KMP purity violations** |
 | **16 KB AVD Multi-Screen E2E (`KothaKey_Lite_16K`, `PAGESIZE=16384`)** | — | **PASS (`0` KothaKey logcat errors; visually verified 15-tile `ToolsPanelView`, `HelpPanelView`, `>` + WCAG `করি`/`কড়ি`/`EN kori` chips, Spacebar long-press trigger, Compact `720x1520 @ 320dpi`, Landscape, Predictive Back `True`; emulator cleanly killed, `5.35 GB` RAM free)** |
 
+## Future Optional AI Architecture Plan Locked (`AI_ROADMAP.md` — 2026-12-28)
+- Locked comprehensive Zero-Internet-safe AI Architecture & ADR in `AI_ROADMAP.md`, synced across `PROJECT_ROADMAP.md`, `ARCHITECTURE.md`, `PRIVACY_AND_SECURITY.md`, and `TESTING_CHECKLIST.md`.
+- **Decision (ADR-001):** Core KothaKey APK (`io.github.saidur1004.kothakey`) stays **permanently Zero-`INTERNET`, Zero-`RECORD_AUDIO`, Zero-AI-SDK**. Future Phase 6A–6C AI capabilities plug in via a separate, signature-verified optional AI Companion Add-on APK (Option A) supporting On-Device Local First (Option B: AICore/quantized with RAM/disk/battery gates) + Optional User BYO Key strictly inside the Add-on (Option C).
+- Added zero-dependency KMP `commonMain`-clean contract (`AiAssistantContract.kt` + `AiSafetyPolicy` + `NoOpAiAssistantProvider`) and unit tests (`AiContractTest.kt`) in `:engine-suggestions` with **zero** network libraries or permissions.
+
 ## Step 1 — 7-Risk Hardening Completed & Synced to `main` (`897f9e9`)
 1. **Room Schema & Real SQLite Migration (`v1 → v2`):** Verified `v0.3.0-alpha.1` (`1.json`) had zero drift; upgraded `KothaKeyDatabaseMigrationTest` to real Android Native SQLite (`@SQLiteMode(NATIVE)`), proving `user_words`, `clipboard_clips`, and `quick_snippets` survive `MIGRATION_1_2` with zero destructive fallback.
 2. **Post-Edit Multi-Screen E2E (`KothaKeyImeHostView`):** Verified pixel-identical fixed height (including Emoji Search) across Portrait, Landscape, `fontScale=1.4`, and Compact `720x1520 @ 320dpi`.

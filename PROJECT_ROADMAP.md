@@ -87,12 +87,15 @@ KothaKey preserves Bangladeshi Avro Phonetic muscle memory via a **100% clean-ro
 - [x] Play Store & Privacy Package (`docs/privacy-policy.html`, `PRIVACY_POLICY.md`, `PLAY_STORE_LISTING.md`, `PLAY_STORE_RELEASE_GUIDE.md`, `KMP_NEXT_STAGE.md`)
 - [ ] User physical-phone verification → `dev` → `main` merge → Signed Play Console Closed Testing (12+ testers, 14 days) → v1.0 Production Launch
 
-### Phase 6 — Android Polish (v1.5)
-- [ ] One-handed mode & Tablet/Foldable split layout tuning
-- [ ] Optional secondary Bangla layouts (Probhat / National) if requested by users
+### Phase 6 — Android Polish & Optional Zero-Internet-Safe AI Add-on (v1.5–v1.8)
+> Full ADR, `AiSafetyPolicy`, fixed-height `AI_ASSISTANT` UI spec, KMP contract & risk register: see `AI_ROADMAP.md`. **Core KothaKey APK remains strictly Zero-`INTERNET` & Zero-`RECORD_AUDIO` forever.**
+- [ ] **v1.5 Android Polish:** One-handed mode, Tablet/Foldable split layout tuning, optional secondary Bangla layouts (Probhat / National)
+- [ ] **Phase 6A (v1.6 — AI Add-on MVP):** Separate signature-verified optional AI Add-on APK (Local-first AICore/quantized + optional BYO key inside Add-on only), fixed-height `AI_ASSISTANT` Preview-Diff + Undo panel, **Smart Grammar & Spell Fix (BN/EN)**, and **Context-Aware Banglish → শুদ্ধ বাংলা**
+- [ ] **Phase 6B (v1.7 — Rewrite & Translation):** **Tone Changer** (`Professional`, `Polite`, `Casual`, `Short Summary`) and **Instant Bangla ↔ English Translation**
+- [ ] **Phase 6C (v1.8 — Smart Reply & Voice Cleanup):** Explicit-tap **Smart Reply Suggestions** (copied/selected text only) and **Voice-to-Clean-Text** formatting after `VoiceBridgeActivity`
 
 ### Phase 7 — Windows PC IME via KMP + TSF (v2.0)
-- [ ] Convert `:engine-phonetic`, `:engine-suggestions`, and shared specs to Kotlin Multiplatform (`jvm`, `mingwX64`)
+- [ ] Convert `:engine-phonetic`, `:engine-suggestions` (including `AiAssistantContract` & `AiSafetyPolicy`), and shared specs to Kotlin Multiplatform (`jvm`, `mingwX64`)
 - [ ] Export lightweight C-ABI DLL (`mingwX64`, zero JVM dependency)
 - [ ] Build native C++/COM **Text Services Framework (TSF)** host + Win32/Direct2D caret-near candidate popup + installer
 
