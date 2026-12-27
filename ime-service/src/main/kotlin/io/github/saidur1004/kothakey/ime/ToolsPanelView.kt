@@ -18,14 +18,21 @@ import io.github.saidur1004.kothakey.core.design.ThemeContrastHelper
 /**
  * Lazy-initialized Quick Tools & Editing Shortcuts panel (pure Android View, zero Compose).
  *
- * Gives 1-tap access to Select All, Cut, Copy, Paste, Undo, Snippets, Switch IME,
- * Help Guide, Settings, and a comfortable >=48dp Hide Keyboard (⌄) action — reachable
- * anytime via the always-present ⊞ button on the top strip.
+ * Reachable anytime via `⊞` (idle toolbar) or `>` (suggestion strip while typing).
+ * Exposes 1-tap access to:
+ * - Row 1: Select All, Cut, Copy, Paste, Undo
+ * - Row 2: Clipboard, Emoji, Juktakkhor, Snippets, ১২৩/123
+ * - Row 3: Voice Mic, Switch IME (🌐), Help (?), Settings (⚙), Hide (⌄)
  */
 class ToolsPanelView(
     context: Context,
     private val onEditAction: (QuickEditAction) -> Unit,
+    private val onOpenClipboard: () -> Unit,
+    private val onOpenEmoji: () -> Unit,
+    private val onOpenJuktakkhor: () -> Unit,
     private val onOpenSnippets: () -> Unit,
+    private val onToggleDigits: () -> Unit,
+    private val onLaunchVoice: () -> Unit,
     private val onOpenHelp: () -> Unit,
     private val onOpenSettings: () -> Unit,
     private val onSwitchIme: () -> Unit,
@@ -45,6 +52,7 @@ class ToolsPanelView(
     private var palette: KothaKeyColorPalette = KothaKeyThemes.Dark
     private var hapticEnabled: Boolean = true
     private var isSensitiveField: Boolean = false
+    private var bengaliDigitsEnabled: Boolean = false
 
     private val headerBar = LinearLayout(context).apply {
         orientation = HORIZONTAL
@@ -76,10 +84,10 @@ class ToolsPanelView(
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
         tipView.apply {
-            text = "Tip: Spacebar ধরে রাখলে অন্য কিবোর্ডে (Gboard) যাওয়া যাবে • স্লাইড করলে কার্সর সরবে"
+            text = "Tip: Spacebar ধরে রাখুন অন্য কিবোর্ডে (Gboard) যেতে • স্লাইড করে কার্সর সরান"
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(8), dp(10), dp(10))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(11f))
+            setPadding(dp(10), dp(4), dp(10), dp(8))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(10.5f))
         }
         contentColumn.addView(
             tipView,
@@ -121,7 +129,7 @@ class ToolsPanelView(
             text = "⌄ Hide"
             contentDescription = "Hide keyboard"
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setPadding(dp(14), dp(4), dp(14), dp(4))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(12.5f))
             typeface = Typeface.DEFAULT_BOLD
             setOnClickListener {
@@ -138,6 +146,12 @@ class ToolsPanelView(
     fun updateSensitiveState(sensitive: Boolean) {
         if (isSensitiveField == sensitive) return
         isSensitiveField = sensitive
+        renderTiles()
+    }
+
+    fun updateDigitMode(bengaliDigits: Boolean) {
+        if (bengaliDigitsEnabled == bengaliDigits) return
+        bengaliDigitsEnabled = bengaliDigits
         renderTiles()
     }
 
@@ -171,15 +185,28 @@ class ToolsPanelView(
 
     private fun renderTiles() {
         gridLayout.removeAllViews()
-        gridLayout.setPadding(dp(6), dp(8), dp(6), dp(4))
+        gridLayout.setPadding(dp(6), dp(6), dp(6), dp(4))
 
         val tiles = listOf(
+            // Row 1: Direct Text Editing
             ToolTile("⬚", "Select All", onClick = { onEditAction(QuickEditAction.SELECT_ALL) }),
             ToolTile("✂", "Cut", onClick = { onEditAction(QuickEditAction.CUT) }),
             ToolTile("⧉", "Copy", onClick = { onEditAction(QuickEditAction.COPY) }),
             ToolTile("📋", "Paste", onClick = { onEditAction(QuickEditAction.PASTE) }),
             ToolTile("↩", "Undo", onClick = { onEditAction(QuickEditAction.UNDO) }),
+            // Row 2: Rich Utility Drawers & Digit Toggle
+            ToolTile("🗂", "Clipboard", sensitiveLocked = isSensitiveField, onClick = onOpenClipboard),
+            ToolTile("😊", "Emoji", onClick = onOpenEmoji),
+            ToolTile("যুক্ত", "Conjuncts", onClick = onOpenJuktakkhor),
             ToolTile("⚡", "Snippets", sensitiveLocked = isSensitiveField, onClick = onOpenSnippets),
+            ToolTile(
+                if (bengaliDigitsEnabled) "১২৩" else "123",
+                "Digits",
+                accent = bengaliDigitsEnabled,
+                onClick = onToggleDigits,
+            ),
+            // Row 3: Voice, IME Switcher, Help, Settings & Hide
+            ToolTile("🎤", "Voice", sensitiveLocked = isSensitiveField, onClick = onLaunchVoice),
             ToolTile("🌐", "Switch IME", accent = true, onClick = onSwitchIme),
             ToolTile("?", "Help", onClick = onOpenHelp),
             ToolTile("⚙", "Settings", onClick = onOpenSettings),
@@ -215,7 +242,7 @@ class ToolsPanelView(
             val card = LinearLayout(context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(3), dp(6), dp(3), dp(6))
+                setPadding(dp(2), dp(5), dp(2), dp(5))
                 background = roundedDrawable(bgColor, borderColor, 10f)
                 contentDescription = tile.label
                 alpha = if (tile.sensitiveLocked) 0.55f else 1f
@@ -229,7 +256,7 @@ class ToolsPanelView(
                 text = tile.icon
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(18f))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(if (tile.icon.length > 2) 13.5f else 16.5f))
                 setTextColor(textColor)
                 typeface = Typeface.DEFAULT_BOLD
             }
@@ -238,8 +265,8 @@ class ToolsPanelView(
                 gravity = Gravity.CENTER
                 maxLines = 1
                 includeFontPadding = false
-                setPadding(0, dp(4), 0, 0)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(10.5f))
+                setPadding(0, dp(3), 0, 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(10f))
                 setTextColor(textColor)
                 typeface = Typeface.DEFAULT_BOLD
             }
@@ -248,7 +275,7 @@ class ToolsPanelView(
 
             val params = GridLayout.LayoutParams().apply {
                 width = 0
-                height = dp(64)
+                height = dp(56)
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 setMargins(margin, margin, margin, margin)
             }

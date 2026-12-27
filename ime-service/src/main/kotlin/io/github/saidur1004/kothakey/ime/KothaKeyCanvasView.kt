@@ -531,9 +531,9 @@ class KothaKeyCanvasView(
         val verticalMargin = 4f * density
         val top = paddingTop + verticalMargin
         val bottom = (toolbarBottomPx - verticalMargin).coerceAtLeast(top + 10f)
-        val horizontalPad = 6f * density
+        val horizontalPad = 5f * density
         val gap = 5f * density
-        val toolsWidth = 44f * density
+        val toolsWidth = 46f * density
 
         if (usableWidth > 0f && toolbarBottomPx > paddingTop) {
             stripToolsRect.set(
@@ -777,7 +777,7 @@ class KothaKeyCanvasView(
                 }
                 canvas.drawRoundRect(stripToolsRect, radius, radius, toolsFill)
                 canvas.drawRoundRect(stripToolsRect, radius, radius, chipBorderPaint)
-                canvas.drawText("⊞", stripToolsRect.centerX(), stripToolsRect.centerY() - chipBaselineOffset, chipTextPaint)
+                canvas.drawText(">", stripToolsRect.centerX(), stripToolsRect.centerY() - chipBaselineOffset, chipTextPaint)
             }
             for (i in chipSlots.indices) {
                 val slot = chipSlots[i]

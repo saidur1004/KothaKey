@@ -31,7 +31,12 @@ class KothaKeyImeHostView(
         fun onPanelClipboardClearAll()
         fun onPanelOpenSnippetManager()
         fun onPanelEditAction(action: QuickEditAction)
+        fun onPanelOpenClipboard()
+        fun onPanelOpenEmoji()
+        fun onPanelOpenJuktakkhor()
         fun onPanelOpenSnippets()
+        fun onPanelToggleDigits()
+        fun onPanelLaunchVoice()
         fun onPanelOpenHelp()
         fun onPanelOpenSettings()
         fun onPanelSwitchIme()
@@ -90,6 +95,7 @@ class KothaKeyImeHostView(
         clipboardPanel?.applyPalette(palette, currentConfig.hapticEnabled)
         snippetsPanel?.applyPalette(palette, currentConfig.hapticEnabled)
         toolsPanel?.applyPalette(palette, currentConfig.hapticEnabled)
+        toolsPanel?.updateDigitMode(currentConfig.bengaliDigitsByDefault)
         helpPanel?.applyPalette(palette, currentConfig.hapticEnabled)
     }
 
@@ -198,7 +204,12 @@ class KothaKeyImeHostView(
                 val p = toolsPanel ?: ToolsPanelView(
                     context = context,
                     onEditAction = panelCallbacks::onPanelEditAction,
+                    onOpenClipboard = panelCallbacks::onPanelOpenClipboard,
+                    onOpenEmoji = panelCallbacks::onPanelOpenEmoji,
+                    onOpenJuktakkhor = panelCallbacks::onPanelOpenJuktakkhor,
                     onOpenSnippets = panelCallbacks::onPanelOpenSnippets,
+                    onToggleDigits = panelCallbacks::onPanelToggleDigits,
+                    onLaunchVoice = panelCallbacks::onPanelLaunchVoice,
                     onOpenHelp = panelCallbacks::onPanelOpenHelp,
                     onOpenSettings = panelCallbacks::onPanelOpenSettings,
                     onSwitchIme = panelCallbacks::onPanelSwitchIme,
@@ -208,6 +219,7 @@ class KothaKeyImeHostView(
                     toolsPanel = it
                     it.applyPalette(palette, currentConfig.hapticEnabled)
                     it.updateSensitiveState(currentSensitiveField)
+                    it.updateDigitMode(currentConfig.bengaliDigitsByDefault)
                 }
                 p
             }

@@ -426,6 +426,18 @@ open class KothaKeyInputMethodService :
         }
     }
 
+    override fun onFinishInput() {
+        // Clear internal composing buffers cleanly whenever host detaches or ends an input
+        // session (e.g. RecyclerView chat switch, WebView blur, Compose recomposition)
+        // WITHOUT re-writing or calling setComposingText on the detached editor.
+        resetWordState()
+        expectingComposingSelectionCallback = false
+        keyboardView?.setComposingPreview(null, null)
+        keyboardView?.setSuggestions(emptyList())
+        safeInputConnection.resetTracking()
+        super.onFinishInput()
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         finishComposingIfActive(recordLearning = false)
         undoTracker.clear()
@@ -680,8 +692,30 @@ open class KothaKeyInputMethodService :
         showPanelWithBackSync(ImePanel.KEYBOARD)
     }
 
+    override fun onPanelOpenClipboard() {
+        onToolbarAction(ToolbarAction.OPEN_CLIPBOARD)
+    }
+
+    override fun onPanelOpenEmoji() {
+        onToolbarAction(ToolbarAction.OPEN_EMOJI)
+    }
+
+    override fun onPanelOpenJuktakkhor() {
+        onToolbarAction(ToolbarAction.OPEN_JUKTAKKHOR)
+    }
+
     override fun onPanelOpenSnippets() {
         onToolbarAction(ToolbarAction.OPEN_SNIPPETS)
+    }
+
+    override fun onPanelToggleDigits() {
+        onToolbarAction(ToolbarAction.TOGGLE_DIGIT_MODE)
+    }
+
+    override fun onPanelLaunchVoice() {
+        panelStateMachine.resetToKeyboard()
+        showPanelWithBackSync(ImePanel.KEYBOARD)
+        onToolbarAction(ToolbarAction.LAUNCH_VOICE)
     }
 
     override fun onPanelOpenHelp() {
@@ -726,6 +760,15 @@ open class KothaKeyInputMethodService :
 
         // 1. Check if character continues/starts an inline expression, URL/Email/@mention/#hashtag, or word
         if (text.length == 1 && shouldComposeChar(text[0])) {
+            // Sub-frame race guard: if host (e.g. WhatsApp Send) cleared its EditText BEFORE
+            // onUpdateSelection arrived, clear stale rawWordBuffer before appending the new char!
+            if (rawWordBuffer.isNotEmpty() && lastDisplayedComposing.isNotEmpty()) {
+                val beforeCursor = safeInputConnection.getTextBeforeCursor(1)
+                if (beforeCursor != null && beforeCursor.isEmpty()) {
+                    rawWordBuffer.setLength(0)
+                    lastDisplayedComposing = ""
+                }
+            }
             lastAutoInsertedSpace = false
             canDoubleSpaceConvert = false
             rawWordBuffer.append(text[0])

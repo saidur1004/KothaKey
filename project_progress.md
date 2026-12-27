@@ -22,17 +22,25 @@
    - Added **Spacebar Long-Press (`520ms`)** → safe `InputMethodManager.showInputMethodPicker()` (auto-cancelled on cursor swipe) for 1-gesture jump to Gboard or any IME.
    - Polished Suggestion Engine prefix completion & Voice auto-insert spacing.
 
-## v0.4.1-alpha.1 Verification Log (2026-12-28)
+## v0.4.1-alpha.1 Post-Audit Hardening & Verification Log (2026-12-28)
+
+- **Hardening Delta Added After Deep Audit:**
+  - Added `onFinishInput()` buffer reset + sub-frame race guard in `onCommitText()` (checks `getTextBeforeCursor(1)` before appending to `rawWordBuffer`, blocking ghost text even if host clears EditText before `onUpdateSelection` arrives), verified by 4-case Robolectric `KothaKeyImeServiceRegressionTest` (Send+`restartInput`, Send+selection-only, `onFinishInput`, sub-frame race).
+  - Upgraded typing suggestion-strip left expand toggle to `46dp` **`>`** button opening the full **15-tile `ToolsPanelView`** (`Select All`, `Cut`, `Copy`, `Paste`, `Undo`, `Clipboard`, `Emoji`, `যুক্ত Conjuncts`, `Snippets`, `১২৩/123`, `Voice`, `Switch IME 🌐`, `Help ?`, `Settings ⚙`, `Hide ⌄`) plus `46dp` header `⌄ Hide`.
+  - Documented complete 4-part Audit → Best Plan for all 7 areas in `RESEARCH_NOTES.md` (Section 7).
 
 | Metric | Debug Build (`app-debug.apk`) | R8 Release / Benchmark (`app-release` / `app-benchmark`) |
 | :--- | :--- | :--- |
+| **Tested Benchmark APK SHA-256** | — | `DD663BE1FF39CF110E6B722522634EE661F4E94EBCB0BFE6E571E3B70C3183FD` |
 | **APK Size** | `12.81 MB` | **`1.89 MB`** (`1.90 MB` benchmark) |
 | **Play Store AAB Size** | — | **`4.27 MB`** (`app-release.aab`) |
-| **Standalone IME Idle PSS** *(Companion App dead)* | — | **`33.8 MB`** (`34,610 KB`; Java `5.3 MB`, Native `18.3 MB`) |
+| **Standalone IME Idle PSS** *(Companion App force-stopped)* | — | **`30.3 MB`** (`31,031 KB`; Java `5.2 MB`, Native `17.4 MB`) |
+| **Standalone IME Active PSS** *(Tools + Help + typing)* | — | **`33.6 MB`** (`34,425 KB`; Java `4.9 MB`, Native `21.5 MB`) |
+| **`gfxinfo framestats` (Headless SwiftShader CPU GPU)** | — | `35` frames, p50 `48ms`, p90/p95 `150ms`, p99 `350ms` *(software CPU renderer on AVD; zero `onDraw()` allocations verified)* |
 | **16 KB `zipalign -c -P 16 4`** | **PASS** | **PASS** |
 | **Merged Manifest Unauthorized Permissions** | **ZERO** | **ZERO** |
-| **Unit + Robolectric + SQLite Tests** | **88 / 88 PASSED (0 failures)** | **0 lint errors, 0 KMP purity violations** |
-| **16 KB AVD E2E (`KothaKey_Lite_16K`, `PAGESIZE=16384`)** | — | **PASS (`0` KothaKey logcat errors; visually verified new logo, bigger Portrait & Landscape layouts, `⊞` Tools, `?` Help, high-contrast `বাং করি` + left `⊞`, Predictive Back `True`)** |
+| **Unit + Robolectric + Real SQLite Tests** | **88 / 88 PASSED (0 failures)** | **0 lint errors, 0 KMP purity violations** |
+| **16 KB AVD Multi-Screen E2E (`KothaKey_Lite_16K`, `PAGESIZE=16384`)** | — | **PASS (`0` KothaKey logcat errors; visually verified 15-tile `ToolsPanelView`, `HelpPanelView`, `>` + WCAG `করি`/`কড়ি`/`EN kori` chips, Spacebar long-press trigger, Compact `720x1520 @ 320dpi`, Landscape, Predictive Back `True`; emulator cleanly killed, `5.35 GB` RAM free)** |
 
 ## Step 1 — 7-Risk Hardening Completed & Synced to `main` (`897f9e9`)
 1. **Room Schema & Real SQLite Migration (`v1 → v2`):** Verified `v0.3.0-alpha.1` (`1.json`) had zero drift; upgraded `KothaKeyDatabaseMigrationTest` to real Android Native SQLite (`@SQLiteMode(NATIVE)`), proving `user_words`, `clipboard_clips`, and `quick_snippets` survive `MIGRATION_1_2` with zero destructive fallback.

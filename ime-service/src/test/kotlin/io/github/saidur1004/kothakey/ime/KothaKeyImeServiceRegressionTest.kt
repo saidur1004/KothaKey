@@ -85,6 +85,32 @@ class KothaKeyImeServiceRegressionTest {
             "h",
             editText.text.toString(),
         )
+
+        // Case B: Host clears EditText with ONLY onUpdateSelection (NO restartInput)
+        listOf("i").forEach { service.onCommitText(it) }
+        assertEquals("hi", editText.text.toString())
+        editText.setText("")
+        service.onUpdateSelection(2, 2, 0, 0, -1, -1)
+        assertEquals("", editText.text.toString())
+        service.onCommitText("x")
+        assertEquals("Typing 'x' after selection-only clear must produce 'x'", "x", editText.text.toString())
+
+        // Case C: onFinishInput() clears internal composing state cleanly
+        editText.setText("")
+        service.onFinishInput()
+        service.onCommitText("y")
+        assertEquals("Typing 'y' after onFinishInput must produce 'y'", "y", editText.text.toString())
+
+        // Case D: Sub-frame race — host clears EditText BEFORE onUpdateSelection fires, user types 'z'
+        listOf("o", "u").forEach { service.onCommitText(it) }
+        assertEquals("you", editText.text.toString())
+        editText.setText("") // No onUpdateSelection, no restartInput yet!
+        service.onCommitText("z")
+        assertEquals(
+            "Sub-frame race guard must detect cleared EditText and produce 'z', NEVER 'youz'!",
+            "z",
+            editText.text.toString(),
+        )
         controller.destroy()
     }
 
