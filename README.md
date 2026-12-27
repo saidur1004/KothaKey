@@ -59,7 +59,8 @@ Run tests, lint, and debug APK build:
 
 ## Documentation Index
 
-- [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) — Phased roadmap (Android v1.0 RC → Windows TSF → macOS IMK) & Avro-superior feature plan
+- [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) — Phased roadmap (Android v1.0 RC → Optional AI Add-on → Windows TSF → macOS IMK) & Avro-superior feature plan
+- [AI_ROADMAP.md](AI_ROADMAP.md) — Future Zero-Internet-safe AI Architecture, ADR-001 (Optional Add-on / Local / BYO Key), `AiSafetyPolicy` & KMP contract
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Clean Architecture, KMP strategy, OS IME bridges, single-process R8 RAM profile & state machine
 - [RESEARCH_NOTES.md](RESEARCH_NOTES.md) — Competitor analysis, Android IME pitfalls, 7-risk root-cause hardening audit & Desktop IME notes
 - [TESTING_CHECKLIST.md](TESTING_CHECKLIST.md) — Unit, Robolectric, Native SQLite Migration, Golden Vector & Multi-Screen 16 KB AVD E2E matrix

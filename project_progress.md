@@ -7,8 +7,15 @@
 - **Project:** KothaKey (`io.github.saidur1004.kothakey`)
 - **Local Path:** `D:\NativeAppProjects\KothaKey`
 - **Remote:** `https://github.com/saidur1004/KothaKey.git` (Public, Proprietary `LICENSE`)
-- **Current Version / Milestone Tag:** `0.4.1-alpha01` (`versionCode = 6`, monotonic upgrade over `v0.5.0-rc.1`'s `versionCode = 5`) / Pre-release tag **`v0.4.1-alpha.1`** (on `dev`)
-- **Current Phase:** **v0.4.1-alpha.1 Real-Phone Bugfix, New HD App Icon & UX Upgrade complete on `dev`** → awaiting user's real-device verification before merging `dev` → `main`
+- **Current Version / Milestone Tag:** `0.4.1-alpha02` (`versionCode = 7`, monotonic upgrade over `v0.4.1-alpha.1` `versionCode = 6` and `v0.5.0-rc.1` `versionCode = 5`) / Pre-release tag **`v0.4.1-alpha.2`** (on `dev`)
+- **Current Phase:** **v0.4.1-alpha.2 Complete on `dev`** (Real-Phone Bugfixes + Choose Input Method `"KothaKey"` Label Fix + New HD App Icon + 15-tile `>` Tools & `?` Help + Zero-Internet AI Architecture Plan) → awaiting user's physical-phone sign-off before merging `dev` → `main`
+
+## Choose Input Method `"Incoming call"` → `"KothaKey"` Fix (`v0.4.1-alpha.2`)
+- **Root Cause:** Across APK updates where new strings shifted AAPT2 `0x7f09xxxx` IDs, `string/ime_name` shifted from `0x7f090010` to `0x7f090018`, while `androidx.core`'s `call_notification_incoming_text` (`"Incoming call"`) landed on `0x7f090010`. OEM `InputMethodManagerService` cached the stale integer `labelRes`, rendering KothaKey as `"Incoming call"` in Android's **Choose input method** picker.
+- **Permanent Fix:**
+  1. Set literal `android:label="KothaKey"` on `KothaKeyInputMethodService` in `ime-service/src/main/AndroidManifest.xml` (`nonLocalizedLabel = "KothaKey"`, `labelRes = 0` — permanently immune to resource ID shifts across all future upgrades!).
+  2. Replaced dual-subtype `method.xml` with a single unified bilingual subtype (`subtypeId = 1263815425`, `isAsciiCapable = true`, `overridesImplicitlyEnabledSubtype = true`, `label = @string/subtype_kothakey_bilingual`: `"Bangla Phonetic & English"` / `"বাংলা ফোনেটিক ও ইংরেজি"`).
+  3. Added `app/src/main/res/raw/keep.xml` protecting `@string/ime_name`, `@string/subtype_kothakey_bilingual`, and `@xml/method` from R8 resource shrinking.
 - **Branches:** Strictly 2 branches — `main` (approved Phase 4 + all 7 risk fixes `897f9e9`) and `dev` (Phase 5 RC + `v0.4.1-alpha.1` fixes)
 
 ## v0.4.1-alpha.1 — Real-Phone Bugfixes, New HD App Icon & UX Upgrades (on `dev` ONLY)
