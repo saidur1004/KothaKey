@@ -141,7 +141,7 @@ fun KothaKeyAppHeader(
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             KothaKeyStatusPill(
                 label = offlineBadgeLabel,
@@ -165,7 +165,7 @@ fun KothaKeyAppHeader(
                     border = BorderStroke(1.dp, colors.borderHairline),
                 ) {
                     Box(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -188,7 +188,7 @@ fun KothaKeyAppHeader(
                 border = BorderStroke(1.dp, colors.borderHairline),
             ) {
                 Box(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -230,9 +230,17 @@ fun KothaKeySegmentedTabBar(
         ) {
             tabs.forEachIndexed { index, label ->
                 val isSelected = index == selectedIndex
+                // Proportional weight gives wider multi-word labels like "সেভ করা" breathing room
+                // so they never wrap or clip even at 360dp width + fontScale 1.5x.
+                val tabWeight = when {
+                    label.length >= 7 -> 1.32f
+                    label.length >= 6 -> 1.15f
+                    label.length <= 3 -> 0.86f
+                    else -> 1.0f
+                }
                 Surface(
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(tabWeight)
                         .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .semantics { selected = isSelected }
@@ -242,7 +250,7 @@ fun KothaKeySegmentedTabBar(
                     color = if (isSelected) colors.primaryContainer else Color.Transparent,
                 ) {
                     Box(
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -250,6 +258,7 @@ fun KothaKeySegmentedTabBar(
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isSelected) colors.onPrimaryContainer else colors.textSecondary,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                         )
