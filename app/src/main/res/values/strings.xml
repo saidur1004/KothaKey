@@ -20,4 +20,16 @@
     <string name="backup_desc">Export or import Settings, Personal Spelling Memory, and Quick Snippets as a portable JSON file via Android Storage Access Framework (zero storage permission, Clipboard excluded by design).</string>
     <string name="btn_export_json">Export JSON</string>
     <string name="btn_import_json">Import JSON</string>
+    <string name="app_appearance_title">App appearance</string>
+    <string name="app_appearance_desc">Changes only this companion app, not your keyboard.</string>
+    <string name="app_mode_system">System</string>
+    <string name="app_mode_light">Light</string>
+    <string name="app_mode_dark">Dark</string>
+    <string name="studio_header_title">Keyboard theme</string>
+    <string name="studio_reset">Reset</string>
+    <string name="studio_presets_title">Theme presets</string>
+    <string name="studio_live_preview_title">Live preview</string>
+    <string name="studio_customization_title">Customization</string>
+    <string name="studio_key_borders_title">Key borders</string>
+    <string name="studio_font_balance_label">Bangla &amp; English font balance</string>
 </resources>

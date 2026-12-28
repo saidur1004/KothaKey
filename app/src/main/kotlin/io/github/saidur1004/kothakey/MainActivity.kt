@@ -16,13 +16,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,12 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -90,10 +83,10 @@ import io.github.saidur1004.kothakey.core.design.DynamicThemeResolver
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
-import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
 import io.github.saidur1004.kothakey.ui.components.KothaKeyAppHeader
 import io.github.saidur1004.kothakey.ui.components.KothaKeySegmentedTabBar
 import io.github.saidur1004.kothakey.ui.components.ResponsiveScreenContainer
+import io.github.saidur1004.kothakey.ui.screens.ThemesScreen
 import io.github.saidur1004.kothakey.ui.screens.TryScreen
 import io.github.saidur1004.kothakey.ui.theme.KothaKeyAppTheme
 import io.github.saidur1004.kothakey.ui.theme.LocalKothaKeyAppColors
@@ -298,6 +291,9 @@ class MainActivity : ComponentActivity() {
                         onCycleAppThemeMode = {
                             scope.launch { repository.setAppThemeMode(config.appThemeMode.next()) }
                         },
+                        onSelectAppThemeMode = { mode ->
+                            scope.launch { repository.setAppThemeMode(mode) }
+                        },
                         onUpdateConfig = { transform ->
                             scope.launch { repository.updateConfig(transform) }
                         },
@@ -378,6 +374,7 @@ private fun KothaKeyCompanionScreen(
     onTryActionFeedback: (String) -> Unit,
     onLaunchInAppVoice: () -> Unit,
     onCycleAppThemeMode: () -> Unit,
+    onSelectAppThemeMode: (AppThemeMode) -> Unit,
     onUpdateConfig: ((KeyboardConfig) -> KeyboardConfig) -> Unit,
     onSelectTheme: (KothaKeyThemeId) -> Unit,
     onSaveSnippet: (String, String) -> Unit,
@@ -507,15 +504,13 @@ private fun KothaKeyCompanionScreen(
                 }
 
                 1 -> {
-                    ThemePresetStrip(
-                        palette = palette,
-                        selectedTheme = config.themeId,
-                        onSelectTheme = onSelectTheme,
-                    )
-                    ThemeStudioCard(
+                    ThemesScreen(
                         config = config,
                         copy = copy,
-                        palette = palette,
+                        keyboardPalette = palette,
+                        isExpandedLayout = isExpandedLayout,
+                        onSelectAppThemeMode = onSelectAppThemeMode,
+                        onSelectKeyboardTheme = onSelectTheme,
                         onUpdateConfig = onUpdateConfig,
                     )
                 }
@@ -565,315 +560,6 @@ private fun KothaKeyCompanionScreen(
             }
 
             Spacer(Modifier.height(12.dp))
-        }
-    }
-}
-
-@Composable
-private fun ThemeStudioCard(
-    config: KeyboardConfig,
-    copy: AppCopy,
-    palette: KothaKeyColorPalette,
-    onUpdateConfig: ((KeyboardConfig) -> KeyboardConfig) -> Unit,
-) {
-    val cornerRadiusDp = config.effectiveCornerRadiusDp()
-    val gapDp = config.keyGapDp
-    val showBorders = config.showKeyBorders && config.keyShapeStyle != KeyShapeStyle.BORDERLESS
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = Color(palette.appSurface),
-        border = BorderStroke(1.dp, Color(palette.keyBorder)),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = copy.studioTitle,
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(palette.primaryText),
-                )
-                Text(
-                    text = copy.studioReset,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            onUpdateConfig {
-                                it.copy(
-                                    customBgColorArgb = 0L,
-                                    customAccentColorArgb = 0L,
-                                    showKeyBorders = true,
-                                    keyOpacity = 1.0f,
-                                    keyGapDp = 5.0f,
-                                    customCornerRadiusDp = -1f,
-                                    banglaFontScaleBalance = 1.0f,
-                                )
-                            }
-                        }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(palette.accent),
-                )
-            }
-
-            // Real-Time Interactive Mini Keyboard Preview
-            Text(
-                text = copy.studioPreviewLabel,
-                fontSize = 11.5.sp,
-                color = Color(palette.secondaryText),
-            )
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = Color(palette.keyboardBackground),
-                border = BorderStroke(1.dp, Color(palette.keyBorder)),
-            ) {
-                Column(
-                    modifier = Modifier.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(gapDp.dp),
-                ) {
-                    // Mock Suggestion Strip
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        listOf("বাংলাদেশ", "EN hello", "১১০০").forEachIndexed { idx, chip ->
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (idx == 0) Color(palette.accent).copy(alpha = 0.2f) else Color(palette.keyBackground),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (idx == 0) Color(palette.accent) else Color(palette.keyBorder),
-                                ),
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 5.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = chip,
-                                        fontSize = (11.5f * config.banglaFontScaleBalance).sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (idx == 1) Color(palette.accent) else Color(palette.primaryText),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Mock QWERTY + Bangla Hint Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(gapDp.dp),
-                    ) {
-                        listOf("k" to "ক", "o" to "অ", "t" to "ত", "h" to "হ", "a" to "আ", "r" to "র").forEach { (en, bn) ->
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(cornerRadiusDp.dp),
-                                color = Color(palette.keyBackground),
-                                border = if (showBorders) BorderStroke(1.dp, Color(palette.keyBorder)) else null,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(40.dp)
-                                        .padding(3.dp),
-                                ) {
-                                    if (config.showBanglaKeyHints) {
-                                        Text(
-                                            text = bn,
-                                            modifier = Modifier.align(Alignment.TopEnd),
-                                            fontSize = (8.5f * config.banglaFontScaleBalance).sp,
-                                            color = Color(palette.secondaryText),
-                                        )
-                                    }
-                                    Text(
-                                        text = en,
-                                        modifier = Modifier.align(Alignment.Center),
-                                        fontSize = 15.sp,
-                                        color = Color(palette.primaryText),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Mock Spacebar + Accent Enter Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(gapDp.dp),
-                    ) {
-                        Surface(
-                            modifier = Modifier.weight(1.1f),
-                            shape = RoundedCornerShape(cornerRadiusDp.dp),
-                            color = Color(palette.specialKeyBackground),
-                            border = if (showBorders) BorderStroke(1.dp, Color(palette.keyBorder)) else null,
-                        ) {
-                            Box(modifier = Modifier.height(36.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "বাং",
-                                    fontSize = (12f * config.banglaFontScaleBalance).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(palette.accent),
-                                )
-                            }
-                        }
-                        Surface(
-                            modifier = Modifier.weight(3f),
-                            shape = RoundedCornerShape(cornerRadiusDp.dp),
-                            color = Color(palette.keyBackground),
-                            border = if (showBorders) BorderStroke(1.dp, Color(palette.keyBorder)) else null,
-                        ) {
-                            Box(modifier = Modifier.height(36.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "বাংলা • ফোনেটিক",
-                                    fontSize = (11.5f * config.banglaFontScaleBalance).sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(palette.primaryText),
-                                )
-                            }
-                        }
-                        Surface(
-                            modifier = Modifier.weight(1.4f),
-                            shape = RoundedCornerShape(cornerRadiusDp.dp),
-                            color = Color(palette.accent),
-                        ) {
-                            Box(modifier = Modifier.height(36.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "Search",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(palette.onAccent),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Custom Background Color Swatches
-            SwatchRow(
-                title = "Custom Canvas Background",
-                swatches = KothaKeyThemes.studioBackgroundSwatches,
-                selectedArgb = config.customBgColorArgb,
-                palette = palette,
-                onPick = { argb -> onUpdateConfig { it.copy(customBgColorArgb = argb) } },
-            )
-
-            // Custom Accent Color Swatches
-            SwatchRow(
-                title = "Custom Accent Color",
-                swatches = KothaKeyThemes.studioAccentSwatches,
-                selectedArgb = config.customAccentColorArgb,
-                palette = palette,
-                onPick = { argb -> onUpdateConfig { it.copy(customAccentColorArgb = argb) } },
-            )
-
-            SettingSwitchRow(
-                title = "Key Borders",
-                subtitle = "Crisp tactile outlines around keycaps",
-                checked = config.showKeyBorders && config.keyShapeStyle != KeyShapeStyle.BORDERLESS,
-                palette = palette,
-                onCheckedChange = { v ->
-                    onUpdateConfig {
-                        it.copy(
-                            showKeyBorders = v,
-                            keyShapeStyle = if (v && it.keyShapeStyle == KeyShapeStyle.BORDERLESS) {
-                                KeyShapeStyle.ROUNDED
-                            } else {
-                                it.keyShapeStyle
-                            },
-                        )
-                    }
-                },
-            )
-
-            StudioSliderRow(
-                label = "Key Opacity",
-                valueLabel = "${(config.keyOpacity * 100).roundToInt()}%",
-                value = config.keyOpacity,
-                range = 0.65f..1.0f,
-                palette = palette,
-                onValueChange = { v -> onUpdateConfig { it.copy(keyOpacity = (v * 20f).roundToInt() / 20f) } },
-            )
-            StudioSliderRow(
-                label = "Key Gap Spacing",
-                valueLabel = "${config.keyGapDp}dp",
-                value = config.keyGapDp,
-                range = 2.5f..8.0f,
-                palette = palette,
-                onValueChange = { v -> onUpdateConfig { it.copy(keyGapDp = (v * 2f).roundToInt() / 2f) } },
-            )
-            StudioSliderRow(
-                label = "Key Corner Radius",
-                valueLabel = "${cornerRadiusDp.roundToInt()}dp",
-                value = cornerRadiusDp,
-                range = 0f..22f,
-                palette = palette,
-                onValueChange = { v -> onUpdateConfig { it.copy(customCornerRadiusDp = v.roundToInt().toFloat()) } },
-            )
-            StudioSliderRow(
-                label = "Bangla / English Font Balance",
-                valueLabel = "${(config.banglaFontScaleBalance * 100).roundToInt()}%",
-                value = config.banglaFontScaleBalance,
-                range = 0.85f..1.25f,
-                palette = palette,
-                onValueChange = { v -> onUpdateConfig { it.copy(banglaFontScaleBalance = (v * 20f).roundToInt() / 20f) } },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SwatchRow(
-    title: String,
-    swatches: List<Pair<String, Long>>,
-    selectedArgb: Long,
-    palette: KothaKeyColorPalette,
-    onPick: (Long) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = Color(palette.primaryText))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(swatches) { (name, argb) ->
-                val selected = selectedArgb == argb
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onPick(argb) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(palette.surfaceElevated),
-                    border = BorderStroke(
-                        if (selected) 2.dp else 1.dp,
-                        if (selected) Color(palette.accent) else Color(palette.keyBorder),
-                    ),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(if (argb == 0L) Color(palette.accent) else Color(argb))
-                                .border(1.dp, Color(palette.keyBorder), CircleShape),
-                        )
-                        Text(name, fontSize = 11.sp, color = Color(palette.primaryText))
-                    }
-                }
-            }
         }
     }
 }
@@ -981,72 +667,6 @@ private fun LocalBackupCard(
                         fontSize = 11.5.sp,
                         color = Color(palette.accent),
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemePresetStrip(
-    palette: KothaKeyColorPalette,
-    selectedTheme: KothaKeyThemeId,
-    onSelectTheme: (KothaKeyThemeId) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text(
-            text = "Theme Presets & Material You",
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(palette.primaryText),
-        )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(end = 4.dp),
-        ) {
-            items(KothaKeyThemes.all) { preset ->
-                val isSelected = preset.id == selectedTheme
-                Surface(
-                    modifier = Modifier
-                        .width(148.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onSelectTheme(preset.id) },
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(preset.appSurface),
-                    border = BorderStroke(
-                        width = if (isSelected) 2.dp else 1.dp,
-                        color = if (isSelected) Color(preset.accent) else Color(preset.keyBorder),
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(preset.keyboardBackground))
-                                    .border(1.dp, Color(preset.keyBorder), CircleShape),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(preset.keyBackground))
-                                    .border(1.dp, Color(preset.keyBorder), CircleShape),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(preset.accent)),
-                            )
-                        }
-                        Text(preset.id.displayName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(preset.primaryText))
-                        Text(preset.id.subtitle, fontSize = 10.5.sp, lineHeight = 14.sp, color = Color(preset.secondaryText))
-                    }
                 }
             }
         }

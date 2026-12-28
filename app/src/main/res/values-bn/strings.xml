@@ -20,4 +20,16 @@
     <string name="backup_desc">সেটিংস, ব্যক্তিগত শব্দভান্ডার ও স্নিপেটগুলো পোর্টেবল JSON ফাইলে এক্সপোর্ট/ইমপোর্ট করুন (কোনো স্টোরেজ পারমিশন ছাড়াই; প্রাইভেসির জন্য ক্লিপবোর্ড বাদ থাকে)।</string>
     <string name="btn_export_json">JSON এক্সপোর্ট</string>
     <string name="btn_import_json">JSON ইমপোর্ট</string>
+    <string name="app_appearance_title">অ্যাপের লুক</string>
+    <string name="app_appearance_desc">শুধু এই সেটিংস অ্যাপের রঙ বদলায়, কিবোর্ডের নয়।</string>
+    <string name="app_mode_system">সিস্টেম</string>
+    <string name="app_mode_light">লাইট</string>
+    <string name="app_mode_dark">ডার্ক</string>
+    <string name="studio_header_title">কিবোর্ডের থিম</string>
+    <string name="studio_reset">রিসেট</string>
+    <string name="studio_presets_title">থিম প্রিসেট</string>
+    <string name="studio_live_preview_title">লাইভ কিবোর্ড প্রিভিউ</string>
+    <string name="studio_customization_title">কাস্টমাইজেশন</string>
+    <string name="studio_key_borders_title">কী-বর্ডার</string>
+    <string name="studio_font_balance_label">বাংলা ও ইংরেজি ফন্ট ব্যালেন্স</string>
 </resources>
