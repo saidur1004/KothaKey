@@ -7,15 +7,19 @@
 - **Project:** KothaKey (`io.github.saidur1004.kothakey`)
 - **Local Path:** `D:\NativeAppProjects\KothaKey`
 - **Remote:** `https://github.com/saidur1004/KothaKey.git` (Public, Proprietary `LICENSE`)
-- **Current Version / Milestone Tag:** `0.4.1-alpha02` (`versionCode = 7`, monotonic upgrade over `v0.4.1-alpha.1` `versionCode = 6` and `v0.5.0-rc.1` `versionCode = 5`) / Pre-release tag **`v0.4.1-alpha.2`** (on `dev`)
-- **Current Phase:** **v0.4.1-alpha.2 Complete on `dev`** (Real-Phone Bugfixes + Choose Input Method `"KothaKey"` Label Fix + New HD App Icon + 15-tile `>` Tools & `?` Help + Zero-Internet AI Architecture Plan) → awaiting user's physical-phone sign-off before merging `dev` → `main`
+- **Current Version / Milestone Tag:** `0.4.1-alpha03` (`versionCode = 8`, monotonic upgrade over `v0.4.1-alpha.2` `versionCode = 7`) / Pre-release tag **`v0.4.1-alpha.3`** (on `dev`)
+- **Current Phase:** **v0.4.1-alpha.3 Complete & Live-Picker Verified on `dev`** (Fixed OEM Keyboard Settings & Switch Keyboard discovery + `"KothaKey"` / `"Bangla Phonetic & English"` picker verified on Android 16 emulator alongside Gboard) → awaiting user's physical-phone sign-off before merging `dev` → `main`
 
-## Choose Input Method `"Incoming call"` → `"KothaKey"` Fix (`v0.4.1-alpha.2`)
-- **Root Cause:** Across APK updates where new strings shifted AAPT2 `0x7f09xxxx` IDs, `string/ime_name` shifted from `0x7f090010` to `0x7f090018`, while `androidx.core`'s `call_notification_incoming_text` (`"Incoming call"`) landed on `0x7f090010`. OEM `InputMethodManagerService` cached the stale integer `labelRes`, rendering KothaKey as `"Incoming call"` in Android's **Choose input method** picker.
-- **Permanent Fix:**
-  1. Set literal `android:label="KothaKey"` on `KothaKeyInputMethodService` in `ime-service/src/main/AndroidManifest.xml` (`nonLocalizedLabel = "KothaKey"`, `labelRes = 0` — permanently immune to resource ID shifts across all future upgrades!).
-  2. Replaced dual-subtype `method.xml` with a single unified bilingual subtype (`subtypeId = 1263815425`, `isAsciiCapable = true`, `overridesImplicitlyEnabledSubtype = true`, `label = @string/subtype_kothakey_bilingual`: `"Bangla Phonetic & English"` / `"বাংলা ফোনেটিক ও ইংরেজি"`).
-  3. Added `app/src/main/res/raw/keep.xml` protecting `@string/ime_name`, `@string/subtype_kothakey_bilingual`, and `@xml/method` from R8 resource shrinking.
+## IME Discovery & Choose Input Method Picker Fix (`v0.4.1-alpha.3`)
+- **Root Causes Diagnosed via Live Android 16 `dumpsys input_method`:**
+  1. In `v0.4.1-alpha.2`, setting `android:overridesImplicitlyEnabledSubtype="true"` on a single `bn_BD` subtype caused AOSP `InputMethodSubtypeSwitchingController` to set `mSubtypeName = null`, hiding/dropping KothaKey from OEM Switch Keyboard lists on `en_US` phones.
+  2. Setting literal `android:label="KothaKey"` (`labelRes = 0`) on `<service>` broke OEM Keyboard Settings filters that expect a standard `@string` `labelRes` (whereas Gboard omits `android:label` on `<service>` and inherits `<application android:label="@string/app_name">`).
+  3. Tapping `Switch Keyboard` before enabling KothaKey in Step 1 showed a picker containing only Gboard, and returning from the system picker dialog did not trigger `ON_RESUME`.
+- **Permanent Fix (Verified Live on Android 16 Emulator `fix_02_choose_input_method.png`):**
+  1. Removed `android:label` override on `<service>` in `ime-service/src/main/AndroidManifest.xml` (identical to Gboard `LatinIME`: inherits `<application android:label="@string/app_name">` = `"KothaKey"` / `"কথাকী (KothaKey)"` with non-zero `labelRes` and zero library string ID shift).
+  2. Removed `overridesImplicitlyEnabledSubtype="true"` in `method.xml` and declared BOTH `en_US` (`"Bangla Phonetic & English"`, `subtypeId=1263815425`) and `bn_BD` (`"Bangla (Phonetic)"`, `subtypeId=1263815426`) with `isAsciiCapable="true"` + `keep.xml` protection.
+  3. In `MainActivity.kt`, auto-route `Switch Keyboard` to `ACTION_INPUT_METHOD_SETTINGS` if KothaKey is not yet enabled, and refresh `isImeEnabled`/`isImeSelected` immediately in `onWindowFocusChanged`.
+  4. **Verified on Android 16 Emulator:** `ImeSubtypeListItem{mImeName=KothaKey mSubtypeName=Bangla Phonetic & English}` displayed directly below `Gboard / English (US)` in the real system Keyboard picker!
 - **Branches:** Strictly 2 branches — `main` (approved Phase 4 + all 7 risk fixes `897f9e9`) and `dev` (Phase 5 RC + `v0.4.1-alpha.1` fixes)
 
 ## v0.4.1-alpha.1 — Real-Phone Bugfixes, New HD App Icon & UX Upgrades (on `dev` ONLY)

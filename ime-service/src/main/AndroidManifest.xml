@@ -18,7 +18,6 @@
             android:name=".KothaKeyInputMethodService"
             android:directBootAware="true"
             android:exported="true"
-            android:label="KothaKey"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />

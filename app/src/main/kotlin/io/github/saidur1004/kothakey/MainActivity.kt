@@ -113,6 +113,15 @@ private enum class PanicClearTarget(val title: String, val description: String) 
 }
 
 class MainActivity : ComponentActivity() {
+    private val imeRefreshTick = mutableIntStateOf(0)
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            imeRefreshTick.intValue++
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
@@ -226,6 +235,7 @@ class MainActivity : ComponentActivity() {
                     KothaKeyCompanionScreen(
                         config = config,
                         copy = copy,
+                        imeRefreshTick = imeRefreshTick.intValue,
                         learnedWords = learnedWords,
                         snippets = snippets,
                         clipboardCount = clips.size,
@@ -285,7 +295,15 @@ class MainActivity : ComponentActivity() {
                         },
                         onShowInputMethodPicker = {
                             val imm = getSystemService(InputMethodManager::class.java)
-                            imm?.showInputMethodPicker()
+                            val enabled = imm?.enabledInputMethodList?.any {
+                                it.packageName == packageName
+                            } == true
+                            if (!enabled) {
+                                // Must be enabled in Android Keyboard Settings before it can appear in Switch Keyboard picker
+                                runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                            } else {
+                                imm?.showInputMethodPicker()
+                            }
                         },
                     )
                 }
@@ -298,6 +316,7 @@ class MainActivity : ComponentActivity() {
 private fun KothaKeyCompanionScreen(
     config: KeyboardConfig,
     copy: AppCopy,
+    imeRefreshTick: Int,
     learnedWords: List<UserWordEntity>,
     snippets: List<SnippetEntity>,
     clipboardCount: Int,
@@ -324,18 +343,30 @@ private fun KothaKeyCompanionScreen(
     var activeTab by remember { mutableIntStateOf(0) } // 0=Sandbox, 1=Studio, 2=Controls, 3=Vault
     var pendingClearTarget by remember { mutableStateOf<PanicClearTarget?>(null) }
 
+    fun refreshImeStatus() {
+        val imm = context.getSystemService(InputMethodManager::class.java)
+        val packageName = context.packageName
+        isImeEnabled = imm?.enabledInputMethodList?.any {
+            it.packageName == packageName
+        } == true
+        val defaultIme = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        }.getOrNull()
+        isImeSelected = defaultIme?.startsWith(packageName) == true
+    }
+
+    SideEffect {
+        // Re-evaluates immediately when returning from system Choose Input Method dialog (onWindowFocusChanged)
+        val unusedTick = imeRefreshTick
+        if (unusedTick >= 0) {
+            refreshImeStatus()
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                val imm = context.getSystemService(InputMethodManager::class.java)
-                val packageName = context.packageName
-                isImeEnabled = imm?.enabledInputMethodList?.any {
-                    it.packageName == packageName
-                } == true
-                val defaultIme = runCatching {
-                    Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-                }.getOrNull()
-                isImeSelected = defaultIme?.startsWith(packageName) == true
+                refreshImeStatus()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@string/ime_name,@string/subtype_kothakey_bilingual,@xml/method" />
+    tools:keep="@string/app_name,@string/ime_name,@string/subtype_kothakey_bilingual,@string/subtype_bangla_phonetic,@string/subtype_english_us,@xml/method" />
