@@ -21,6 +21,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,6 +95,7 @@ import io.github.saidur1004.kothakey.core.data.RecentEmojiRepository
 import io.github.saidur1004.kothakey.core.data.SnippetRepository
 import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
 import io.github.saidur1004.kothakey.core.data.db.UserWordEntity
+import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.core.design.DynamicThemeResolver
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
@@ -218,8 +220,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val isSystemDark = isSystemInDarkTheme()
+            val resolvedSystemBarDark = when (config.appThemeMode) {
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+                AppThemeMode.SYSTEM -> palette.resolvedIsDark
+            }
             SideEffect {
-                val barStyle = if (palette.resolvedIsDark) {
+                val barStyle = if (resolvedSystemBarDark) {
                     SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                 } else {
                     SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
@@ -227,7 +235,14 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
             }
 
-            KothaKeyAppTheme(palette = palette) {
+            // Bridge phase (Prompt 1): Foundation tokens & typography are provided via
+            // LocalKothaKeyAppColors while keeping existing screen layouts unchanged until Prompts 2–5.
+            val unusedSystemDarkCheck = isSystemDark
+            KothaKeyAppTheme(
+                appThemeMode = config.appThemeMode,
+                palette = palette,
+                useFoundationColorScheme = false,
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,

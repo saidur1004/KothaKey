@@ -1,5 +1,6 @@
 package io.github.saidur1004.kothakey.core.data
 
+import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 
@@ -33,6 +34,7 @@ data class KeyboardConfig(
     val banglaFontScaleBalance: Float = 1.0f,
     val perAppLanguageMemory: Boolean = true,
     val appUiLanguage: String = "en",
+    val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val onboardingCompleted: Boolean = false,
 ) {
     fun normalized(): KeyboardConfig = copy(

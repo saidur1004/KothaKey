@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +62,7 @@ class KeyboardPreferencesRepository(
         val BANGLA_FONT_BALANCE = floatPreferencesKey("bangla_font_balance")
         val PER_APP_LANG_MEMORY = booleanPreferencesKey("per_app_lang_memory")
         val APP_UI_LANG = stringPreferencesKey("app_ui_lang")
+        val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
@@ -95,6 +97,14 @@ class KeyboardPreferencesRepository(
         )
     }
 
+    suspend fun setAppThemeMode(mode: AppThemeMode) {
+        if (!isUserUnlockedProvider()) return
+        appContext.kothaKeyPrefsDataStore.edit { prefs ->
+            prefs[Keys.APP_THEME_MODE] = mode.storageKey
+        }
+        currentSnapshot = currentSnapshot.copy(appThemeMode = mode)
+    }
+
     suspend fun updateConfig(transform: (KeyboardConfig) -> KeyboardConfig) {
         if (!isUserUnlockedProvider()) return
         appContext.kothaKeyPrefsDataStore.edit { prefs ->
@@ -123,6 +133,7 @@ class KeyboardPreferencesRepository(
             prefs[Keys.BANGLA_FONT_BALANCE] = updated.banglaFontScaleBalance
             prefs[Keys.PER_APP_LANG_MEMORY] = updated.perAppLanguageMemory
             prefs[Keys.APP_UI_LANG] = updated.appUiLanguage
+            prefs[Keys.APP_THEME_MODE] = updated.appThemeMode.storageKey
             prefs[Keys.ONBOARDING_COMPLETED] = updated.onboardingCompleted
             currentSnapshot = updated
         }
@@ -161,6 +172,7 @@ class KeyboardPreferencesRepository(
             banglaFontScaleBalance = this[Keys.BANGLA_FONT_BALANCE] ?: 1.0f,
             perAppLanguageMemory = this[Keys.PER_APP_LANG_MEMORY] ?: true,
             appUiLanguage = this[Keys.APP_UI_LANG] ?: "en",
+            appThemeMode = AppThemeMode.fromStorage(this[Keys.APP_THEME_MODE]),
             onboardingCompleted = this[Keys.ONBOARDING_COMPLETED] ?: false,
         ).normalized()
     }

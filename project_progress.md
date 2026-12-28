@@ -7,8 +7,15 @@
 - **Project:** KothaKey (`io.github.saidur1004.kothakey`)
 - **Local Path:** `D:\NativeAppProjects\KothaKey`
 - **Remote:** `https://github.com/saidur1004/KothaKey.git` (Public, Proprietary `LICENSE`)
-- **Current Version / Milestone Tag:** `0.4.1-alpha04` (`versionCode = 9`, monotonic upgrade over `v0.4.1-alpha.3` `versionCode = 8`) / Pre-release tag **`v0.4.1-alpha.4`** (on `dev`)
-- **Current Phase:** **v0.4.1-alpha.4 Complete & Verified on `dev`** (Fixed ColorOS/Realme/OEM `On-Screen Keyboard` visibility + permanent slot-0 `aa_kothakey_ime_name` label fix + `MainActivity` `Key Borders` & `Switch Keyboard` toggle fixes) → awaiting user's physical-phone sign-off before merging `dev` → `main`
+- **Current Version / Milestone Tag:** `0.4.1-alpha04` (`versionCode = 9`) — Redesign Prompt 1 (Design System Foundation) complete on `dev` (`main` untouched at `6ccc2d5`)
+- **Current Phase:** **UI Redesign Prompt 1 (Design System Foundation) Complete on `dev`** (`102 / 102` Unit + Robolectric + Compose UI tests passing, `0` lint errors, `0` warnings, `0 KB` font bloat; existing screen layouts untouched) → ready for Prompt 2 (Tab 0 Screen Migration)
+
+## Companion App Redesign — Prompt 1: Design System Foundation (on `dev` ONLY)
+1. **Flat Tonal Color System (`:core-design` + `:app`):** Added `AppThemeMode` (`SYSTEM`, `LIGHT`, `DARK`) and `KothaKeyAppColorTokens` (`KothaKeyAppColors.Light` / `Dark`) in `KothaKeyAppColors.kt` (pure raw ARGB Longs, zero Compose dependency, zero harsh `#FFFFFF`/`#000000`, all pairs WCAG 2.1 AA `>= 4.5:1` verified by `KothaKeyAppColorsTest`).
+2. **`appThemeMode` Persistence & Edge-to-Edge Sync (`:core-data` + `MainActivity.kt`):** Wired `appThemeMode` into `KeyboardConfig`, `KeyboardPreferencesRepository` (Direct Boot safe), `LocalJsonBackupManager` (round-trip + legacy v1 fallback to `SYSTEM`), and `MainActivity.kt` dynamic `SystemBarStyle` (existing screen layouts untouched).
+3. **Bangla-Safe Typography (`KothaKeyTypography.kt`):** Uses Android native `FontFamily.SansSerif` (`Roboto` + `Noto Sans Bengali` on API 26–36, **0 KB APK font bloat**) with generous Bangla-safe line heights and `includeFontPadding = true`.
+4. **Shared Reusable Compose Components (`app/src/main/kotlin/.../ui/components/`):** Built `KothaKeyDigitFormatter`, `KothaKeyAppHeader`, `KothaKeySegmentedTabBar`, `KothaKeySectionCard`, `KothaKeySettingSwitchRow` (`>= 52dp`), `KothaKeyStatusPill`, `KothaKeyActionButton`, `KothaKeyConfirmDialog`, and `ResponsiveScreenContainer` (`<600dp` phone / `>=600dp` max `840dp` tablet).
+5. **Verification:** `.\gradlew.bat testDebugUnitTest test lint assembleDebug --no-daemon` PASS — **102 / 102 tests passed** (`+10` new tests including Robolectric Compose UI tests at `fontScale = 1.5f`), `0` lint errors, `0` warnings, Debug APK `12.87 MB` (`+172 KB` debug bytecode, `0 KB` font files), `0` unauthorized permissions, `0` KMP/Compose purity violations, `method.xml` / `ime-service/AndroidManifest.xml` / `keep.xml` untouched.
 
 ## OEM `On-Screen Keyboard` Visibility & Slot-0 Label Fix (`v0.4.1-alpha.4`)
 - **Exact Root Cause Diagnosed via `git diff v0.5.0-rc.1..HEAD` & `aapt2`:**

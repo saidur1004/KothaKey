@@ -5,6 +5,7 @@ import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
 import io.github.saidur1004.kothakey.core.data.db.UserWordEntity
+import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
 import kotlinx.coroutines.flow.first
@@ -85,6 +86,7 @@ class Phase5FeaturesTest {
             banglaFontScaleBalance = 1.1f,
             perAppLanguageMemory = true,
             appUiLanguage = "bn",
+            appThemeMode = AppThemeMode.LIGHT,
         )
         val words = listOf(UserWordEntity("কথাকী", "bn", 5, 1700000000000L))
         val snippets = listOf(SnippetEntity(label = "Home", content = "Dhaka, Bangladesh", isPinned = true))
@@ -99,6 +101,7 @@ class Phase5FeaturesTest {
         assertEquals(KothaKeyThemeId.HERITAGE_MINIMAL, payload.config.themeId)
         assertEquals(1.1f, payload.config.banglaFontScaleBalance, 0.001f)
         assertEquals("bn", payload.config.appUiLanguage)
+        assertEquals(AppThemeMode.LIGHT, payload.config.appThemeMode)
         assertEquals(1, payload.personalWords.size)
         assertEquals("কথাকী", payload.personalWords[0].word)
         assertEquals(1, payload.snippets.size)
@@ -111,5 +114,36 @@ class Phase5FeaturesTest {
         assertTrue(LocalJsonBackupManager.importFromJson("{\"app\":\"KothaKey\",\"formatVersion\":99}") is BackupImportResult.Failure)
         val huge = "x".repeat(LocalJsonBackupManager.MAX_IMPORT_BYTES + 16)
         assertTrue(LocalJsonBackupManager.importFromJson(huge) is BackupImportResult.Failure)
+
+        // Legacy v1 JSON without appThemeMode safely defaults to SYSTEM
+        val legacyJson = """{"app":"KothaKey","formatVersion":1,"config":{"themeId":"DARK","appUiLanguage":"bn"}}"""
+        val legacyParsed = LocalJsonBackupManager.importFromJson(legacyJson)
+        assertTrue(legacyParsed is BackupImportResult.Success)
+        assertEquals(AppThemeMode.SYSTEM, (legacyParsed as BackupImportResult.Success).payload.config.appThemeMode)
+    }
+
+    @Test
+    fun keyboardPreferencesRepository_persistsAppThemeMode_andGuardsDirectBoot() = runTest {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val um = context.getSystemService(UserManager::class.java)
+
+        // Direct Boot locked: reads safe default SYSTEM, writes ignored safely
+        shadowOf(um).setUserUnlocked(false)
+        val repo = KeyboardPreferencesRepository(context)
+        repo.setAppThemeMode(AppThemeMode.DARK)
+        assertEquals(AppThemeMode.SYSTEM, repo.configFlow.first().appThemeMode)
+
+        // Unlocked: persists LIGHT and DARK cleanly
+        shadowOf(um).setUserUnlocked(true)
+        repo.setAppThemeMode(AppThemeMode.LIGHT)
+        assertEquals(AppThemeMode.LIGHT, repo.configFlow.first().appThemeMode)
+        assertEquals(AppThemeMode.LIGHT, repo.currentSnapshot.appThemeMode)
+
+        repo.setAppThemeMode(AppThemeMode.DARK)
+        assertEquals(AppThemeMode.DARK, repo.configFlow.first().appThemeMode)
+
+        // Reset back to SYSTEM
+        repo.setAppThemeMode(AppThemeMode.SYSTEM)
+        assertEquals(AppThemeMode.SYSTEM, repo.configFlow.first().appThemeMode)
     }
 }

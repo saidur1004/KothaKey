@@ -2,6 +2,7 @@ package io.github.saidur1004.kothakey.core.data
 
 import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
 import io.github.saidur1004.kothakey.core.data.db.UserWordEntity
+import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import org.json.JSONArray
@@ -78,6 +79,7 @@ object LocalJsonBackupManager {
                     put("banglaFontScaleBalance", norm.banglaFontScaleBalance.toDouble())
                     put("perAppLanguageMemory", norm.perAppLanguageMemory)
                     put("appUiLanguage", norm.appUiLanguage)
+                    put("appThemeMode", norm.appThemeMode.storageKey)
                 },
             )
 
@@ -159,6 +161,7 @@ object LocalJsonBackupManager {
                 banglaFontScaleBalance = cfgObj.optDouble("banglaFontScaleBalance", 1.0).toFloat(),
                 perAppLanguageMemory = cfgObj.optBoolean("perAppLanguageMemory", true),
                 appUiLanguage = cfgObj.optString("appUiLanguage", "en"),
+                appThemeMode = AppThemeMode.fromStorage(cfgObj.optString("appThemeMode", AppThemeMode.SYSTEM.storageKey)),
                 onboardingCompleted = true,
             ).normalized()
 
