@@ -1,0 +1,58 @@
+# KothaKey — Companion App UI/UX Redesign Tracker (`UI_REDESIGN_TRACKER.md`)
+
+> Tracks the screen-by-screen Jetpack Compose redesign of the KothaKey Companion App (`:app`) on branch `dev`.
+> **Baseline Locked Before Redesign:** `v0.4.1-alpha.4` (`versionCode = 9`, 92/92 tests passing, 0 lint errors, CI `52365265388` PASS, synced to `main`).
+
+---
+
+## 1. Proposed 4-Tab Navigation Labels (Single-Language Only)
+
+| Tab Index | Legacy Name (EN / BN) | Redesign Mockup | Recommended Clean Labels (EN / BN) | Rationale |
+| :---: | :--- | :--- | :--- | :--- |
+| **0** | Sandbox / স্যান্ডবক্স | Try / টাইপ করে দেখুন | **Option A (Recommended): `Setup` / `শুরু`** *(or Option B: `Try` / `টাইপ`)* | First-time users land here to **Enable & Select KothaKey** AND try typing. **`Setup` / `শুরু`** clearly signals where to enable/switch the keyboard (especially for non-technical users), while still hosting the `Try Typing` card & Theme preview right below. If you prefer keeping the lighter consumer vibe from the mockup, **`Try` / `টাইপ`** is a crisp 1-word alternative (never multi-word `"টাইপ করে দেখুন"` inside a 4-tab bar!). |
+| **1** | Studio / স্টুডিও | Themes / থিম | **`Themes` / `থিম`** | Clear, 1-word, immediately understood by everyday users. |
+| **2** | Controls / কন্ট্রোল | Typing / কিবোর্ড সেটিংস | **`Typing` / `টাইপিং`** *(alt: `Settings` / `সেটিংস`)* | Crisp 1-word label that fits cleanly at `fontScale 1.5` without wrapping. |
+| **3** | Vault / ভল্ট | Saved / সেভ করা | **`Saved` / `সেভ করা`** | Friendlier than "Vault"; clearly covers Snippets, Backup, Privacy, and Learned Words. |
+
+---
+
+## 2. Widget & Feature Relocation Log (Zero Functionality Lost!)
+
+| Original Feature / Widget | Action in Redesign | New Exact Location | Risk / Notes |
+| :--- | :--- | :--- | :--- |
+| **Live Typing Sandbox: Classic `EditText`, Compose Multiline, Password Auto-Incognito, Search, Send, IME Action Log** | **Relocated** (AI mockup only showed 1 input box!) | Tab 0 (`Setup` / `Try`) → `Try Typing` card → collapsible **`Advanced Test Fields`** accordion | Keeps everyday screen clean while retaining 100% of QA/IME test inputs |
+| **`CompactReadyBanner` & `Finish Setup` button** | **Preserved** | Tab 0 → replaces `OnboardingWizardCard` once `isImeEnabled && isImeSelected && onboardingCompleted` | Instant `IME Settings` + `Switch Keyboard` access |
+| **`Bangla / English Font Balance` slider (`85%–125%`)** | **Preserved** (dropped in AI mockup!) | Tab 1 (`Themes`) → `Customization` card below `Corner Radius` | Reflected live in `Live Preview` Bangla chips/hints/spacebar |
+| **All 6 Theme Presets + All 7 BG & 7 Accent Swatches** | **Preserved** (mockup showed only 4) | Tab 1 (`Themes`) → horizontal `LazyRow` strips | Zero preset or swatch loss |
+| **Inline `Quick Snippets` form (`Label`, `Text`, `Save`)** | **Relocated to Modal** | Tab 3 (`Saved`) → `+ Add New` pill → **`AddSnippetDialog`** (`05_dialogs`) | Cuts vertical clutter; keeps `Pin/Unpin` & `Delete` on list items |
+| **`Open System Voice & Offline Pack Settings` button** | **Preserved** (dropped in AI mockup!) | Tab 3 (`Saved`) → `Voice Typing & Privacy` card → tappable `System Voice & Offline Packs` row | Never lose `ACTION_VOICE_INPUT_SETTINGS` launcher |
+| **`Personal Word Learning` toggle** | **Upgraded to Real Pref** | Tab 3 (`Saved`) → `Voice Typing & Privacy` card → real `KeyboardConfig.personalLearningEnabled` switch | Zero fake/no-op toggles; respected by `KothaKeyInputMethodService` |
+| **`Learned Words` pagination** | **Upgraded** (replaces fake `"নিচে স্ক্রল করুন"` AI caption) | Tab 3 (`Saved`) → `Learned Words` card → real `"Show more (+15)"` button | Real pagination with localized digits (`০–৯` in `bn`) |
+| **Companion App `System / Light / Dark` Appearance** | **Added** | `DESIGN_SYSTEM.md` → `KeyboardConfig.appAppearanceMode` (`Typing` card + optional header toggle) | Decouples Companion App chrome from Keyboard Canvas Theme |
+
+---
+
+## 3. Screen-by-Screen Implementation Tracker
+
+| Phase / Prompt | Target Screen / Module | Design Spec (`design_refs/`) | Key Deliverables | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **Prep (Current)** | Baseline Lock, Docs & Specs | All 7 `notes.md` + `DESIGN_SYSTEM.md` + `UI_REDESIGN_TRACKER.md` | Zero code changes; `main` synced; `design_refs/` gitignored; full widget audit | **DONE** |
+| **Pre-Prompt / Fix** | OEM `On-Screen Keyboard` Real-Phone Visibility | `06_keyboard_ime/notes.md` | Add live `imm.inputMethodList` diagnostic + test Debug vs R8 APK & ColorOS restricted-settings flow | **OPEN (High Priority)** |
+| **Prompt 1** | Foundation + Shared Chrome + Tab 0 (`Setup` / `Try`) | `00_brand_and_tokens/brand_notes.md`, `01_try_now(Sandbox)/notes.md` | `KothaKeyDesignTokens`, `AppAppearanceMode`, `formatUiDigits`, `KothaKeyTopBar`, `KothaKeySegmentedTabBar`, `MiniKeyboardPreview`, `TryScreen` + collapsible Advanced Sandbox | **PENDING** |
+| **Prompt 2** | Tab 1 — Theme Studio (`Themes`) | `02_studio(Themes)/notes.md` | `ThemesScreen`: 6 programmatic preset cards, full 10-key live preview, all BG/Accent swatches, borders/opacity/spacing/radius/Bangla-font-balance sliders | **PENDING** |
+| **Prompt 3** | Tab 2 — Keyboard Settings (`Typing`) | `03_Control(Typing)/notes.md` | `TypingScreen`: 4 grouped cards + App Appearance, single-language headers, stacked overflow-safe chips, true `85%–150%` height slider | **PENDING** |
+| **Prompt 4** | Tab 3 — Saved & Privacy Data (`Saved`) | `04_vault(Saved)/notes.md` | `SavedScreen`: Quick Snippets + empty state, Backup/Restore with corrected arrows, Voice/Privacy card (real `personalLearningEnabled` + System Voice settings), 2×2 Clear Data grid, paginated Learned Words | **PENDING** |
+| **Prompt 5** | Dialogs & Modals + Full QA Sweep | `05_dialogs saved Screen/notes.md` | `KothaKeyDestructiveDialog`, `AddSnippetDialog`, `ImeSetupHelpDialog`, Light/Dark + EN/BN + `fontScale 1.5` + Tablet/Landscape screenshot verification + full CI/Drive release | **PENDING** |
+| **Future** | Keyboard IME Visual Polish | `06_keyboard_ime/notes.md` | On hold until user provides `06_keyboard_ime/redesign/` assets (Zero Compose in `:ime-service` preserved) | **ON HOLD** |
+
+---
+
+## 4. Mandatory Verification Checklist (Every Redesign Prompt)
+- [ ] `.\gradlew.bat testDebugUnitTest test lint assembleDebug assembleRelease assembleBenchmark --no-daemon` passes (`0` lint errors, `0` warnings)
+- [ ] Zero `INTERNET` / `RECORD_AUDIO` / `VIBRATE` / `READ_CONTACTS` in merged manifests
+- [ ] Zero `java.*` / `android.*` imports in `:engine-phonetic` & `:engine-suggestions`
+- [ ] Zero Jetpack Compose dependencies added to `:core-design` or `:ime-service`
+- [ ] 16 KB `zipalign -c -P 16 4` PASS on Debug & Release/Benchmark APKs
+- [ ] Single-language audit: zero `/` bilingual headers, zero mixed Latin/Bengali digits, zero hardcoded scroll captions
+- [ ] Light + Dark + EN + BN + `fontScale = 1.4` + Landscape visual verification
+- [ ] `design_refs/` & `FigmaLinks.txt` remain 100% gitignored (`git ls-files` clean)
