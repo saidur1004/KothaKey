@@ -33,6 +33,8 @@ data class KeyboardConfig(
     val customCornerRadiusDp: Float = -1f, // -1f = follow KeyShapeStyle
     val banglaFontScaleBalance: Float = 1.0f,
     val perAppLanguageMemory: Boolean = true,
+    val voiceTypingEnabled: Boolean = true,
+    val personalLearningEnabled: Boolean = true,
     val appUiLanguage: String = "en",
     val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val onboardingCompleted: Boolean = false,

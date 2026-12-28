@@ -581,6 +581,10 @@ open class KothaKeyInputMethodService :
     }
 
     private fun launchVoice(locale: String) {
+        if (!preferencesRepository.currentSnapshot.voiceTypingEnabled) {
+            showTemporaryStatusHint("Voice typing is off in Settings")
+            return
+        }
         if (currentPolicy.isSensitiveField) {
             showTemporaryStatusHint("Voice input disabled in Password/Sensitive field")
             return
@@ -937,7 +941,7 @@ open class KothaKeyInputMethodService :
         canDoubleSpaceConvert = true
         lastSpaceTapEpochMs = nowMs
 
-        if (!currentPolicy.disableLearning) {
+        if (preferencesRepository.currentSnapshot.personalLearningEnabled && !currentPolicy.disableLearning) {
             val langTag = if (lastCommittedWasEnglishOrUrl) "en" else "bn"
             suggestionEngine.recordSelection(item.text, activeInputMode)
             serviceScope.launch(Dispatchers.IO) {
@@ -1096,7 +1100,7 @@ open class KothaKeyInputMethodService :
             mode = activeInputMode,
             limit = 3,
             today = currentLocalDateSnapshot(),
-            includePersonalMemory = !currentPolicy.disablePersonalSuggestions,
+            includePersonalMemory = preferencesRepository.currentSnapshot.personalLearningEnabled && !currentPolicy.disablePersonalSuggestions,
         )
         keyboardView?.setSuggestions(items)
     }
@@ -1117,6 +1121,7 @@ open class KothaKeyInputMethodService :
 
         if (recordLearning &&
             committed.length >= 2 &&
+            preferencesRepository.currentSnapshot.personalLearningEnabled &&
             !currentPolicy.disableLearning &&
             !raw.startsWith("=") &&
             !SmartTokenGuard.shouldForceRawEnglish(raw)
@@ -1149,7 +1154,7 @@ open class KothaKeyInputMethodService :
                 previousWord = lastCommittedWord,
                 mode = activeInputMode,
                 limit = bigramLimit,
-                includePersonalMemory = !currentPolicy.disablePersonalSuggestions,
+                includePersonalMemory = preferencesRepository.currentSnapshot.personalLearningEnabled && !currentPolicy.disablePersonalSuggestions,
             )
         }
         keyboardView?.setSuggestions(items)

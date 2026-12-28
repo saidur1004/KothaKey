@@ -38,4 +38,9 @@
     <string name="typing_section_clipboard">Clipboard &amp; privacy</string>
     <string name="typing_section_voice_layout">Voice &amp; layout</string>
     <string name="ctrl_keyboard_height">Keyboard height</string>
+    <string name="saved_header_title">Saved &amp; data</string>
+    <string name="quick_msg_title">Quick messages</string>
+    <string name="voice_privacy_title">Voice typing &amp; privacy</string>
+    <string name="clear_data_title">Clear local data</string>
+    <string name="learned_words_title">Learned words</string>
 </resources>

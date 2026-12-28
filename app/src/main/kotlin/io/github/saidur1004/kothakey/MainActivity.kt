@@ -14,14 +14,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,16 +25,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -51,15 +38,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -81,6 +64,8 @@ import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import io.github.saidur1004.kothakey.ui.components.KothaKeyAppHeader
 import io.github.saidur1004.kothakey.ui.components.KothaKeySegmentedTabBar
 import io.github.saidur1004.kothakey.ui.components.ResponsiveScreenContainer
+import io.github.saidur1004.kothakey.ui.screens.SavedClearTarget
+import io.github.saidur1004.kothakey.ui.screens.SavedScreen
 import io.github.saidur1004.kothakey.ui.screens.ThemesScreen
 import io.github.saidur1004.kothakey.ui.screens.TryScreen
 import io.github.saidur1004.kothakey.ui.screens.TypingScreen
@@ -90,13 +75,6 @@ import io.github.saidur1004.kothakey.ui.theme.resolveAppDarkMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private enum class PanicClearTarget(val title: String, val description: String) {
-    CLIPBOARD("Clear Clipboard History?", "All saved and pinned clipboard entries will be permanently deleted."),
-    MEMORY("Clear Personal Spelling Memory?", "All locally learned words and ranking boosts will be erased."),
-    EMOJIS("Clear Recent Emojis?", "Your recent emoji history will be reset."),
-    ALL("Clear All Local Data?", "Clipboard clips, personal spelling memory, recent emojis, per-app languages, and saved snippets will all be permanently deleted."),
-}
 
 class MainActivity : ComponentActivity() {
     private val imeRefreshTick = mutableIntStateOf(0)
@@ -236,6 +214,10 @@ class MainActivity : ComponentActivity() {
                     SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
                 }
                 enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !resolvedAppDark
+                    isAppearanceLightNavigationBars = !resolvedAppDark
+                }
             }
 
             KothaKeyAppTheme(
@@ -295,8 +277,15 @@ class MainActivity : ComponentActivity() {
                         onSelectTheme = { id ->
                             scope.launch { repository.setTheme(id) }
                         },
-                        onSaveSnippet = { label, content ->
-                            scope.launch { snippetRepository.saveSnippet(label = label, content = content) }
+                        onSaveSnippet = { id, label, content, isPinned ->
+                            scope.launch {
+                                snippetRepository.saveSnippet(
+                                    id = id,
+                                    label = label,
+                                    content = content,
+                                    isPinned = isPinned,
+                                )
+                            }
                         },
                         onToggleSnippetPin = { snippet ->
                             scope.launch { snippetRepository.togglePin(snippet) }
@@ -313,13 +302,13 @@ class MainActivity : ComponentActivity() {
                         onImportBackup = {
                             importLauncher.launch(arrayOf("application/json", "text/plain"))
                         },
-                        onPanicClear = { target ->
+                        onClearLocalData = { target ->
                             scope.launch {
                                 when (target) {
-                                    PanicClearTarget.CLIPBOARD -> clipboardRepository.clearAll()
-                                    PanicClearTarget.MEMORY -> dictionaryRepository.clearAll()
-                                    PanicClearTarget.EMOJIS -> recentEmojiRepository.clearAll()
-                                    PanicClearTarget.ALL -> {
+                                    SavedClearTarget.CLIPBOARD -> clipboardRepository.clearAll()
+                                    SavedClearTarget.MEMORY -> dictionaryRepository.clearAll()
+                                    SavedClearTarget.EMOJIS -> recentEmojiRepository.clearAll()
+                                    SavedClearTarget.ALL -> {
                                         clipboardRepository.clearAll()
                                         dictionaryRepository.clearAll()
                                         recentEmojiRepository.clearAll()
@@ -372,13 +361,13 @@ private fun KothaKeyCompanionScreen(
     onSelectAppThemeMode: (AppThemeMode) -> Unit,
     onUpdateConfig: ((KeyboardConfig) -> KeyboardConfig) -> Unit,
     onSelectTheme: (KothaKeyThemeId) -> Unit,
-    onSaveSnippet: (String, String) -> Unit,
+    onSaveSnippet: (id: Long, label: String, content: String, isPinned: Boolean) -> Unit,
     onToggleSnippetPin: (SnippetEntity) -> Unit,
     onDeleteSnippet: (Long) -> Unit,
     onDeleteLearnedWord: (String) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
-    onPanicClear: (PanicClearTarget) -> Unit,
+    onClearLocalData: (SavedClearTarget) -> Unit,
     onOpenInputSettings: () -> Unit,
     onOpenVoiceSettings: () -> Unit,
     onShowInputMethodPicker: () -> Unit,
@@ -388,7 +377,6 @@ private fun KothaKeyCompanionScreen(
     var isImeEnabled by remember { mutableStateOf(false) }
     var isImeSelected by remember { mutableStateOf(false) }
     var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0=Try, 1=Themes, 2=Typing, 3=Saved
-    var pendingClearTarget by remember { mutableStateOf<PanicClearTarget?>(null) }
 
     fun refreshImeStatus() {
         val imm = context.getSystemService(InputMethodManager::class.java)
@@ -418,32 +406,6 @@ private fun KothaKeyCompanionScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    pendingClearTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { pendingClearTarget = null },
-            containerColor = Color(palette.appSurface),
-            titleContentColor = Color(palette.primaryText),
-            textContentColor = Color(palette.secondaryText),
-            title = { Text(target.title, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
-            text = { Text(target.description, fontSize = 13.sp, lineHeight = 18.sp) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onPanicClear(target)
-                        pendingClearTarget = null
-                    },
-                ) {
-                    Text("Delete", color = Color(palette.accent), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingClearTarget = null }) {
-                    Text("Cancel", color = Color(palette.secondaryText))
-                }
-            },
-        )
     }
 
     ResponsiveScreenContainer(
@@ -521,401 +483,29 @@ private fun KothaKeyCompanionScreen(
                 }
 
                 else -> {
-                    LocalBackupCard(
+                    SavedScreen(
+                        config = config,
                         copy = copy,
-                        palette = palette,
-                        statusMessage = backupStatusMessage,
-                        onExport = onExportBackup,
-                        onImport = onImportBackup,
-                    )
-                    QuickSnippetsVaultCard(
                         snippets = snippets,
-                        copy = copy,
-                        palette = palette,
-                        onSaveSnippet = onSaveSnippet,
-                        onTogglePin = onToggleSnippetPin,
-                        onDeleteSnippet = onDeleteSnippet,
-                    )
-                    VoiceAndPrivacyCenterCard(
-                        copy = copy,
-                        palette = palette,
+                        learnedWords = learnedWords,
                         clipboardCount = clipboardCount,
-                        learnedWordCount = learnedWords.size,
                         recentEmojiCount = recentEmojiCount,
+                        backupStatusMessage = backupStatusMessage,
+                        isExpandedLayout = isExpandedLayout,
+                        onUpdateConfig = onUpdateConfig,
+                        onSaveSnippet = onSaveSnippet,
+                        onToggleSnippetPin = onToggleSnippetPin,
+                        onDeleteSnippet = onDeleteSnippet,
+                        onDeleteLearnedWord = onDeleteLearnedWord,
+                        onExportBackup = onExportBackup,
+                        onImportBackup = onImportBackup,
+                        onClearData = onClearLocalData,
                         onOpenVoiceSettings = onOpenVoiceSettings,
-                        onRequestPanicClear = { pendingClearTarget = it },
-                    )
-                    PersonalDictionaryCard(
-                        words = learnedWords,
-                        copy = copy,
-                        palette = palette,
-                        onDeleteWord = onDeleteLearnedWord,
-                        onRequestClearAll = { pendingClearTarget = PanicClearTarget.MEMORY },
                     )
                 }
             }
 
             Spacer(Modifier.height(12.dp))
-        }
-    }
-}
-
-@Composable
-private fun LocalBackupCard(
-    copy: AppCopy,
-    palette: KothaKeyColorPalette,
-    statusMessage: String?,
-    onExport: () -> Unit,
-    onImport: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = Color(palette.appSurface),
-        border = BorderStroke(1.dp, Color(palette.keyBorder)),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = copy.backupTitle,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(palette.primaryText),
-            )
-            Text(
-                text = copy.backupDesc,
-                fontSize = 11.5.sp,
-                lineHeight = 16.sp,
-                color = Color(palette.secondaryText),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onExport,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(palette.accent),
-                        contentColor = Color(palette.onAccent),
-                    ),
-                ) {
-                    Text(copy.exportJson, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
-                }
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onImport),
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(palette.surfaceElevated),
-                    border = BorderStroke(1.dp, Color(palette.keyBorder)),
-                ) {
-                    Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = copy.importJson,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.5.sp,
-                            color = Color(palette.primaryText),
-                        )
-                    }
-                }
-            }
-            if (!statusMessage.isNullOrBlank()) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(palette.accent).copy(alpha = 0.12f),
-                ) {
-                    Text(
-                        text = statusMessage,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        fontSize = 11.5.sp,
-                        color = Color(palette.accent),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickSnippetsVaultCard(
-    snippets: List<SnippetEntity>,
-    copy: AppCopy,
-    palette: KothaKeyColorPalette,
-    onSaveSnippet: (String, String) -> Unit,
-    onTogglePin: (SnippetEntity) -> Unit,
-    onDeleteSnippet: (Long) -> Unit,
-) {
-    var labelInput by remember { mutableStateOf("") }
-    var contentInput by remember { mutableStateOf("") }
-
-    val textFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = Color(palette.accent),
-        unfocusedBorderColor = Color(palette.keyBorder),
-        focusedTextColor = Color(palette.primaryText),
-        unfocusedTextColor = Color(palette.primaryText),
-        focusedLabelColor = Color(palette.accent),
-        unfocusedLabelColor = Color(palette.secondaryText),
-        cursorColor = Color(palette.accent),
-        focusedContainerColor = Color(palette.surfaceElevated),
-        unfocusedContainerColor = Color(palette.surfaceElevated),
-    )
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = Color(palette.appSurface),
-        border = BorderStroke(1.dp, Color(palette.keyBorder)),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("${copy.snippetsTitle} (${snippets.size})", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(palette.primaryText))
-            OutlinedTextField(
-                value = labelInput,
-                onValueChange = { labelInput = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Snippet Label (e.g., Office Address)") },
-                shape = RoundedCornerShape(10.dp),
-                colors = textFieldColors,
-            )
-            OutlinedTextField(
-                value = contentInput,
-                onValueChange = { contentInput = it },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                maxLines = 3,
-                label = { Text("Snippet Text") },
-                shape = RoundedCornerShape(10.dp),
-                colors = textFieldColors,
-            )
-            Button(
-                onClick = {
-                    if (labelInput.isNotBlank() && contentInput.isNotBlank()) {
-                        onSaveSnippet(labelInput.trim(), contentInput.trim())
-                        labelInput = ""
-                        contentInput = ""
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(palette.accent), contentColor = Color(palette.onAccent)),
-            ) {
-                Text("Save Snippet", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-
-            snippets.forEach { snippet ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(palette.surfaceElevated),
-                    border = BorderStroke(1.dp, Color(palette.keyBorder)),
-                ) {
-                    Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = if (snippet.isPinned) "📌 ${snippet.label}" else snippet.label,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(palette.accent),
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = if (snippet.isPinned) "Unpin" else "Pin",
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { onTogglePin(snippet) }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(palette.primaryText),
-                                )
-                                Text(
-                                    text = "Delete",
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { onDeleteSnippet(snippet.id) }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(palette.accent),
-                                )
-                            }
-                        }
-                        Text(snippet.content, fontSize = 12.5.sp, color = Color(palette.primaryText))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun VoiceAndPrivacyCenterCard(
-    copy: AppCopy,
-    palette: KothaKeyColorPalette,
-    clipboardCount: Int,
-    learnedWordCount: Int,
-    recentEmojiCount: Int,
-    onOpenVoiceSettings: () -> Unit,
-    onRequestPanicClear: (PanicClearTarget) -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = Color(palette.appSurface),
-        border = BorderStroke(1.dp, Color(palette.keyBorder)),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(copy.voicePrivacyTitle, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(palette.primaryText))
-            Text(copy.voicePrivacyDesc, fontSize = 12.sp, lineHeight = 17.sp, color = Color(palette.secondaryText))
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onOpenVoiceSettings),
-                shape = RoundedCornerShape(10.dp),
-                color = Color(palette.surfaceElevated),
-                border = BorderStroke(1.dp, Color(palette.keyBorder)),
-            ) {
-                Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                    Text(copy.openVoiceSettings, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color(palette.accent))
-                }
-            }
-
-            Spacer(Modifier.height(2.dp))
-            Text(copy.panicClearTitle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Color(palette.primaryText))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PanicActionButton("Clipboard ($clipboardCount)", palette, modifier = Modifier.weight(1f)) {
-                    onRequestPanicClear(PanicClearTarget.CLIPBOARD)
-                }
-                PanicActionButton("Memory ($learnedWordCount)", palette, modifier = Modifier.weight(1f)) {
-                    onRequestPanicClear(PanicClearTarget.MEMORY)
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PanicActionButton("Emojis ($recentEmojiCount)", palette, modifier = Modifier.weight(1f)) {
-                    onRequestPanicClear(PanicClearTarget.EMOJIS)
-                }
-                PanicActionButton("Clear All Data", palette, emphasized = true, modifier = Modifier.weight(1f)) {
-                    onRequestPanicClear(PanicClearTarget.ALL)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PanicActionButton(
-    label: String,
-    palette: KothaKeyColorPalette,
-    emphasized: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
-        color = if (emphasized) Color(palette.accent).copy(alpha = 0.16f) else Color(palette.surfaceElevated),
-        border = BorderStroke(1.dp, if (emphasized) Color(palette.accent) else Color(palette.keyBorder)),
-    ) {
-        Box(modifier = Modifier.padding(vertical = 9.dp, horizontal = 8.dp), contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (emphasized) Color(palette.accent) else Color(palette.primaryText),
-            )
-        }
-    }
-}
-
-@Composable
-private fun PersonalDictionaryCard(
-    words: List<UserWordEntity>,
-    copy: AppCopy,
-    palette: KothaKeyColorPalette,
-    onDeleteWord: (String) -> Unit,
-    onRequestClearAll: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = Color(palette.appSurface),
-        border = BorderStroke(1.dp, Color(palette.keyBorder)),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("${copy.personalMemoryTitle} (${words.size})", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(palette.primaryText))
-                    Text("100% offline • Disabled in Password & Incognito fields", fontSize = 11.sp, color = Color(palette.secondaryText))
-                }
-                if (words.isNotEmpty()) {
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onRequestClearAll),
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(palette.surfaceElevated),
-                        border = BorderStroke(1.dp, Color(palette.keyBorder)),
-                    ) {
-                        Text(
-                            text = "Clear",
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(palette.accent),
-                        )
-                    }
-                }
-            }
-
-            if (words.isEmpty()) {
-                Text(
-                    text = "No learned words yet. Pick suggestions while typing in non-sensitive fields to remember your preferred spellings.",
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    color = Color(palette.secondaryText),
-                )
-            } else {
-                words.take(15).forEach { entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(palette.surfaceElevated))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(entry.word, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(palette.primaryText))
-                            Text("${entry.languageCode.uppercase()} • ×${entry.frequencyBoost}", fontSize = 10.5.sp, color = Color(palette.secondaryText))
-                        }
-                        Text(
-                            text = "Delete",
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { onDeleteWord(entry.word) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(palette.accent),
-                        )
-                    }
-                }
-            }
         }
     }
 }

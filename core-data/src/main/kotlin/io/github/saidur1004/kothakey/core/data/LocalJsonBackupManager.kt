@@ -78,6 +78,8 @@ object LocalJsonBackupManager {
                     put("customCornerRadiusDp", norm.customCornerRadiusDp.toDouble())
                     put("banglaFontScaleBalance", norm.banglaFontScaleBalance.toDouble())
                     put("perAppLanguageMemory", norm.perAppLanguageMemory)
+                    put("voiceTypingEnabled", norm.voiceTypingEnabled)
+                    put("personalLearningEnabled", norm.personalLearningEnabled)
                     put("appUiLanguage", norm.appUiLanguage)
                     put("appThemeMode", norm.appThemeMode.storageKey)
                 },
@@ -160,6 +162,8 @@ object LocalJsonBackupManager {
                 customCornerRadiusDp = cfgObj.optDouble("customCornerRadiusDp", -1.0).toFloat(),
                 banglaFontScaleBalance = cfgObj.optDouble("banglaFontScaleBalance", 1.0).toFloat(),
                 perAppLanguageMemory = cfgObj.optBoolean("perAppLanguageMemory", true),
+                voiceTypingEnabled = cfgObj.optBoolean("voiceTypingEnabled", true),
+                personalLearningEnabled = cfgObj.optBoolean("personalLearningEnabled", true),
                 appUiLanguage = cfgObj.optString("appUiLanguage", "en"),
                 appThemeMode = AppThemeMode.fromStorage(cfgObj.optString("appThemeMode", AppThemeMode.SYSTEM.storageKey)),
                 onboardingCompleted = true,

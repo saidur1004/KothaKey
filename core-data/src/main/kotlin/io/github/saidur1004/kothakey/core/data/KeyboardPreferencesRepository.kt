@@ -61,6 +61,8 @@ class KeyboardPreferencesRepository(
         val CUSTOM_CORNER_RADIUS_DP = floatPreferencesKey("custom_corner_radius_dp")
         val BANGLA_FONT_BALANCE = floatPreferencesKey("bangla_font_balance")
         val PER_APP_LANG_MEMORY = booleanPreferencesKey("per_app_lang_memory")
+        val VOICE_TYPING_ENABLED = booleanPreferencesKey("voice_typing_enabled")
+        val PERSONAL_LEARNING_ENABLED = booleanPreferencesKey("personal_learning_enabled")
         val APP_UI_LANG = stringPreferencesKey("app_ui_lang")
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
@@ -132,6 +134,8 @@ class KeyboardPreferencesRepository(
             prefs[Keys.CUSTOM_CORNER_RADIUS_DP] = updated.customCornerRadiusDp
             prefs[Keys.BANGLA_FONT_BALANCE] = updated.banglaFontScaleBalance
             prefs[Keys.PER_APP_LANG_MEMORY] = updated.perAppLanguageMemory
+            prefs[Keys.VOICE_TYPING_ENABLED] = updated.voiceTypingEnabled
+            prefs[Keys.PERSONAL_LEARNING_ENABLED] = updated.personalLearningEnabled
             prefs[Keys.APP_UI_LANG] = updated.appUiLanguage
             prefs[Keys.APP_THEME_MODE] = updated.appThemeMode.storageKey
             prefs[Keys.ONBOARDING_COMPLETED] = updated.onboardingCompleted
@@ -171,6 +175,8 @@ class KeyboardPreferencesRepository(
             customCornerRadiusDp = this[Keys.CUSTOM_CORNER_RADIUS_DP] ?: -1f,
             banglaFontScaleBalance = this[Keys.BANGLA_FONT_BALANCE] ?: 1.0f,
             perAppLanguageMemory = this[Keys.PER_APP_LANG_MEMORY] ?: true,
+            voiceTypingEnabled = this[Keys.VOICE_TYPING_ENABLED] ?: true,
+            personalLearningEnabled = this[Keys.PERSONAL_LEARNING_ENABLED] ?: true,
             appUiLanguage = this[Keys.APP_UI_LANG] ?: "en",
             appThemeMode = AppThemeMode.fromStorage(this[Keys.APP_THEME_MODE]),
             onboardingCompleted = this[Keys.ONBOARDING_COMPLETED] ?: false,

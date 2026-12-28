@@ -120,7 +120,33 @@ class Phase5FeaturesTest {
         val legacyJson = """{"app":"KothaKey","formatVersion":1,"config":{"themeId":"DARK","appUiLanguage":"bn"}}"""
         val legacyParsed = LocalJsonBackupManager.importFromJson(legacyJson)
         assertTrue(legacyParsed is BackupImportResult.Success)
-        assertEquals(AppThemeMode.SYSTEM, (legacyParsed as BackupImportResult.Success).payload.config.appThemeMode)
+        val legacyCfg = (legacyParsed as BackupImportResult.Success).payload.config
+        assertEquals(AppThemeMode.SYSTEM, legacyCfg.appThemeMode)
+        assertTrue(legacyCfg.voiceTypingEnabled)
+        assertTrue(legacyCfg.personalLearningEnabled)
+
+        // Corrupted/unknown appThemeMode, unknown themeId, extra unknown fields, & missing fields -> crash-free safe fallback
+        val corruptedEnumJson = """{
+            "app":"KothaKey",
+            "formatVersion":1,
+            "unknownTopLevelField": 12345,
+            "config":{
+                "themeId":"CORRUPTED_THEME_999",
+                "keyShapeStyle":"INVALID_SHAPE",
+                "appThemeMode":"NEON_HYPER_DARK",
+                "voiceTypingEnabled":false,
+                "personalLearningEnabled":false,
+                "extraFutureKey":"ignored"
+            }
+        }"""
+        val corruptedParsed = LocalJsonBackupManager.importFromJson(corruptedEnumJson)
+        assertTrue(corruptedParsed is BackupImportResult.Success)
+        val safeCfg = (corruptedParsed as BackupImportResult.Success).payload.config
+        assertEquals(AppThemeMode.SYSTEM, safeCfg.appThemeMode)
+        assertEquals(KothaKeyThemeId.DARK, safeCfg.themeId)
+        assertEquals(KeyShapeStyle.ROUNDED, safeCfg.keyShapeStyle)
+        assertFalse(safeCfg.voiceTypingEnabled)
+        assertFalse(safeCfg.personalLearningEnabled)
     }
 
     @Test

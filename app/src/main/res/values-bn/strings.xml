@@ -38,4 +38,9 @@
     <string name="typing_section_clipboard">ক্লিপবোর্ড ও প্রাইভেসি</string>
     <string name="typing_section_voice_layout">ভয়েস ও লেআউট</string>
     <string name="ctrl_keyboard_height">কিবোর্ডের উচ্চতা</string>
+    <string name="saved_header_title">সেভ করা ও ডেটা</string>
+    <string name="quick_msg_title">কুইক মেসেজ</string>
+    <string name="voice_privacy_title">ভয়েস টাইপিং ও প্রাইভেসি</string>
+    <string name="clear_data_title">লোকাল ডেটা মুছুন</string>
+    <string name="learned_words_title">মনে রাখা শব্দ</string>
 </resources>
