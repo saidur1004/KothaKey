@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,7 +42,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import io.github.saidur1004.kothakey.R
 import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.ui.theme.LocalKothaKeyAppColors
@@ -108,6 +104,7 @@ fun KothaKeyAppHeader(
     modifier: Modifier = Modifier,
     appThemeMode: AppThemeMode? = null,
     onCycleAppThemeMode: (() -> Unit)? = null,
+    onOfflineBadgeClick: (() -> Unit)? = null,
 ) {
     val colors = LocalKothaKeyAppColors.current
     Row(
@@ -147,6 +144,14 @@ fun KothaKeyAppHeader(
                 label = offlineBadgeLabel,
                 tone = KothaKeyPillTone.SUCCESS,
                 leadingSymbol = "✓",
+                modifier = if (onOfflineBadgeClick != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(onClick = onOfflineBadgeClick)
+                        .testTag("kothakey_offline_badge")
+                } else {
+                    Modifier.testTag("kothakey_offline_badge")
+                },
             )
             if (appThemeMode != null && onCycleAppThemeMode != null) {
                 val modeSymbol = when (appThemeMode) {
@@ -503,7 +508,7 @@ fun KothaKeyActionButton(
                 contentPadding = contentPadding,
                 modifier = modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.danger,
+                    containerColor = Color(0xFFDC2626),
                     contentColor = Color(0xFFF8FAFF),
                 ),
             ) {
@@ -514,93 +519,6 @@ fun KothaKeyActionButton(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                 )
-            }
-        }
-    }
-}
-
-/**
- * Reusable Material 3 confirmation modal supporting destructive & neutral confirmations,
- * circular tinted badge, pill buttons, and fontScale 0.85–1.5 wrap safety.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun KothaKeyConfirmDialog(
-    title: String,
-    body: String,
-    confirmLabel: String,
-    cancelLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    isDestructive: Boolean = true,
-    badgeSymbol: String = if (isDestructive) "!" else "i",
-) {
-    val colors = LocalKothaKeyAppColors.current
-    val badgeBg = if (isDestructive) colors.dangerBg else colors.primaryContainer
-    val badgeFg = if (isDestructive) colors.danger else colors.onPrimaryContainer
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .testTag("kothakey_confirm_dialog"),
-            shape = RoundedCornerShape(24.dp),
-            color = colors.surfaceCard,
-            border = BorderStroke(1.dp, colors.borderHairline),
-        ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(badgeBg),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = badgeSymbol,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = badgeFg,
-                    )
-                }
-
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary,
-                )
-
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-
-                Spacer(Modifier.size(4.dp))
-
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    KothaKeyActionButton(
-                        label = cancelLabel,
-                        onClick = onDismiss,
-                        variant = KothaKeyButtonVariant.SECONDARY,
-                        pillShape = true,
-                        modifier = Modifier.testTag("kothakey_dialog_cancel"),
-                    )
-                    KothaKeyActionButton(
-                        label = confirmLabel,
-                        onClick = onConfirm,
-                        variant = if (isDestructive) KothaKeyButtonVariant.DANGER else KothaKeyButtonVariant.PRIMARY,
-                        pillShape = true,
-                        modifier = Modifier.testTag("kothakey_dialog_confirm"),
-                    )
-                }
             }
         }
     }

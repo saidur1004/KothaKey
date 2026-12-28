@@ -7,8 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,12 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,9 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -46,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import io.github.saidur1004.kothakey.AppCopy
 import io.github.saidur1004.kothakey.core.data.KeyboardConfig
 import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
@@ -54,11 +46,15 @@ import io.github.saidur1004.kothakey.core.data.db.UserWordEntity
 import io.github.saidur1004.kothakey.ui.components.KothaKeyActionButton
 import io.github.saidur1004.kothakey.ui.components.KothaKeyButtonVariant
 import io.github.saidur1004.kothakey.ui.components.KothaKeyConfirmDialog
+import io.github.saidur1004.kothakey.ui.components.KothaKeyDialogIcon
 import io.github.saidur1004.kothakey.ui.components.KothaKeyDigitFormatter
 import io.github.saidur1004.kothakey.ui.components.KothaKeyPillTone
+import io.github.saidur1004.kothakey.ui.components.KothaKeyQuickSnippetDialog
 import io.github.saidur1004.kothakey.ui.components.KothaKeySectionCard
 import io.github.saidur1004.kothakey.ui.components.KothaKeySettingSwitchRow
 import io.github.saidur1004.kothakey.ui.components.KothaKeyStatusPill
+import io.github.saidur1004.kothakey.ui.components.KothaKeyTrashIconCanvas
+import io.github.saidur1004.kothakey.ui.components.KothaKeyVoicePackHelpDialog
 import io.github.saidur1004.kothakey.ui.theme.LocalKothaKeyAppColors
 
 enum class SavedClearTarget {
@@ -73,6 +69,7 @@ private sealed interface SavedDialogState {
     data class ConfirmDeleteSnippet(val snippet: SnippetEntity) : SavedDialogState
     data class ConfirmDeleteWord(val word: String) : SavedDialogState
     data class ConfirmClear(val target: SavedClearTarget) : SavedDialogState
+    data object ConfirmRestoreBackup : SavedDialogState
     data object VoicePackGuide : SavedDialogState
 }
 
@@ -104,25 +101,25 @@ fun SavedScreen(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onClearData: (SavedClearTarget) -> Unit,
-    onOpenVoiceSettings: () -> Unit,
+    onOpenVoiceSettings: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKothaKeyAppColors.current
     var dialogState by remember { mutableStateOf<SavedDialogState?>(null) }
 
-    // Active modal dialogs (all flat tonal Material 3)
+    // Active modal dialogs (all unified flat tonal Material 3 via KothaKeyDialogs)
     when (val current = dialogState) {
         is SavedDialogState.AddOrEditSnippet -> {
-            QuickSnippetEditorDialog(
+            KothaKeyQuickSnippetDialog(
                 copy = copy,
                 editing = current.editing,
-                onSave = { label, content ->
+                onSave = { label, content, isPinned ->
                     val existing = current.editing
                     onSaveSnippet(
                         existing?.id ?: 0L,
                         label,
                         content,
-                        existing?.isPinned ?: false,
+                        isPinned,
                     )
                     dialogState = null
                 },
@@ -193,18 +190,27 @@ fun SavedScreen(
             )
         }
 
-        SavedDialogState.VoicePackGuide -> {
+        SavedDialogState.ConfirmRestoreBackup -> {
             KothaKeyConfirmDialog(
-                title = copy.voicePackGuideTitle,
-                body = copy.voicePackGuideBody,
-                confirmLabel = copy.voicePackGuideOpenBtn,
-                cancelLabel = copy.btnClose,
+                title = copy.dialogRestoreConfirmTitle,
+                body = copy.dialogRestoreConfirmBody,
+                confirmLabel = copy.dialogRestoreConfirmBtn,
+                cancelLabel = copy.btnCancel,
                 onConfirm = {
                     dialogState = null
-                    onOpenVoiceSettings()
+                    onImportBackup()
                 },
                 onDismiss = { dialogState = null },
-                isDestructive = false,
+                isDestructive = true,
+                iconKind = KothaKeyDialogIcon.RESTORE,
+            )
+        }
+
+        SavedDialogState.VoicePackGuide -> {
+            KothaKeyVoicePackHelpDialog(
+                copy = copy,
+                onOpenVoiceSettings = onOpenVoiceSettings,
+                onDismiss = { dialogState = null },
             )
         }
 
@@ -257,7 +263,7 @@ fun SavedScreen(
                         copy = copy,
                         statusMessage = backupStatusMessage,
                         onExport = onExportBackup,
-                        onImport = onImportBackup,
+                        onImport = { dialogState = SavedDialogState.ConfirmRestoreBackup },
                     )
                     VoiceAndPrivacyCard(
                         config = config,
@@ -298,7 +304,7 @@ fun SavedScreen(
                 copy = copy,
                 statusMessage = backupStatusMessage,
                 onExport = onExportBackup,
-                onImport = onImportBackup,
+                onImport = { dialogState = SavedDialogState.ConfirmRestoreBackup },
             )
             VoiceAndPrivacyCard(
                 config = config,
@@ -844,7 +850,7 @@ private fun ClearDataTile(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 if (isDanger) {
-                    TrashIconCanvas(tint = colors.danger)
+                    KothaKeyTrashIconCanvas(tint = colors.danger, iconSize = 16.dp)
                 }
                 Text(
                     text = title,
@@ -864,35 +870,6 @@ private fun ClearDataTile(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-@Composable
-private fun TrashIconCanvas(tint: Color) {
-    Canvas(modifier = Modifier.size(16.dp)) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        // Lid bar + handle
-        drawLine(tint, Offset(w * 0.16f, h * 0.24f), Offset(w * 0.84f, h * 0.24f), 1.5.dp.toPx(), StrokeCap.Round)
-        drawRoundRect(
-            color = tint,
-            topLeft = Offset(w * 0.36f, h * 0.10f),
-            size = Size(w * 0.28f, h * 0.14f),
-            cornerRadius = CornerRadius(2f, 2f),
-            style = stroke,
-        )
-        // Bin body
-        drawRoundRect(
-            color = tint,
-            topLeft = Offset(w * 0.24f, h * 0.28f),
-            size = Size(w * 0.52f, h * 0.60f),
-            cornerRadius = CornerRadius(2.5f, 2.5f),
-            style = stroke,
-        )
-        // Vertical ribs
-        drawLine(tint, Offset(w * 0.42f, h * 0.42f), Offset(w * 0.42f, h * 0.74f), 1.3.dp.toPx(), StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.58f, h * 0.42f), Offset(w * 0.58f, h * 0.74f), 1.3.dp.toPx(), StrokeCap.Round)
     }
 }
 
@@ -1042,104 +1019,6 @@ private fun LearnedWordsCard(
                                 .testTag("saved_learned_show_less_btn"),
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QuickSnippetEditorDialog(
-    copy: AppCopy,
-    editing: SnippetEntity?,
-    onSave: (String, String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = LocalKothaKeyAppColors.current
-    var label by rememberSaveable(editing?.id) { mutableStateOf(editing?.label.orEmpty()) }
-    var content by rememberSaveable(editing?.id) { mutableStateOf(editing?.content.orEmpty()) }
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = colors.surfaceMuted,
-        unfocusedContainerColor = colors.surfaceMuted,
-        focusedBorderColor = colors.primary,
-        unfocusedBorderColor = colors.borderHairline,
-        focusedTextColor = colors.textPrimary,
-        unfocusedTextColor = colors.textPrimary,
-        cursorColor = colors.primary,
-    )
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .testTag("saved_snippet_editor_dialog"),
-            shape = RoundedCornerShape(24.dp),
-            color = colors.surfaceCard,
-            border = BorderStroke(1.dp, colors.borderHairline),
-        ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = if (editing == null) copy.quickMsgDialogAddTitle else copy.quickMsgDialogEditTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary,
-                )
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("saved_snippet_label_input"),
-                    singleLine = true,
-                    placeholder = {
-                        Text(copy.quickMsgLabelHint, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                )
-                OutlinedTextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("saved_snippet_content_input"),
-                    minLines = 2,
-                    maxLines = 4,
-                    placeholder = {
-                        Text(copy.quickMsgContentHint, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    KothaKeyActionButton(
-                        label = copy.btnCancel,
-                        onClick = onDismiss,
-                        variant = KothaKeyButtonVariant.SECONDARY,
-                        pillShape = true,
-                        modifier = Modifier.testTag("saved_snippet_cancel_btn"),
-                    )
-                    KothaKeyActionButton(
-                        label = copy.quickMsgSaveBtn,
-                        onClick = {
-                            if (label.isNotBlank() && content.isNotBlank()) {
-                                onSave(label.trim(), content.trim())
-                            }
-                        },
-                        enabled = label.isNotBlank() && content.isNotBlank(),
-                        variant = KothaKeyButtonVariant.PRIMARY,
-                        pillShape = true,
-                        modifier = Modifier.testTag("saved_snippet_save_btn"),
-                    )
                 }
             }
         }

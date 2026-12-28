@@ -62,7 +62,7 @@ class SavedScreenTest {
                         onExportBackup = {},
                         onImportBackup = {},
                         onClearData = {},
-                        onOpenVoiceSettings = {},
+                        onOpenVoiceSettings = { true },
                     )
                 }
             }
@@ -115,7 +115,7 @@ class SavedScreenTest {
                         onExportBackup = {},
                         onImportBackup = {},
                         onClearData = {},
-                        onOpenVoiceSettings = {},
+                        onOpenVoiceSettings = { true },
                     )
                 }
             }
@@ -130,14 +130,14 @@ class SavedScreenTest {
         composeRule.onNodeWithTag("saved_snippet_editor_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("saved_snippet_label_input").performTextClearance()
         composeRule.onNodeWithTag("saved_snippet_label_input").performTextInput("HQ")
-        composeRule.onNodeWithTag("saved_snippet_save_btn").performClick()
+        composeRule.onNodeWithTag("saved_snippet_save_btn").performScrollTo().performClick()
         assertEquals("HQ", snippets.first().label)
 
         // Add new snippet via modal
         composeRule.onNodeWithTag("saved_quick_msg_add_btn").performScrollTo().performClick()
         composeRule.onNodeWithTag("saved_snippet_label_input").performTextInput("Email")
         composeRule.onNodeWithTag("saved_snippet_content_input").performTextInput("me@example.com")
-        composeRule.onNodeWithTag("saved_snippet_save_btn").performClick()
+        composeRule.onNodeWithTag("saved_snippet_save_btn").performScrollTo().performClick()
         assertEquals(2, snippets.size)
 
         // Delete snippet routes through KothaKeyConfirmDialog
@@ -184,16 +184,21 @@ class SavedScreenTest {
                         onExportBackup = { exportClicked++ },
                         onImportBackup = { importClicked++ },
                         onClearData = { clearedTarget = it },
-                        onOpenVoiceSettings = { voiceSettingsOpened++ },
+                        onOpenVoiceSettings = {
+                            voiceSettingsOpened++
+                            true
+                        },
                     )
                 }
             }
         }
 
-        // Backup & Restore buttons
+        // Backup export triggers directly; Restore routes through KothaKeyConfirmDialog overwrite guard
         composeRule.onNodeWithTag("saved_backup_export_btn").performScrollTo().performClick()
-        composeRule.onNodeWithTag("saved_backup_import_btn").performScrollTo().performClick()
         assertEquals(1, exportClicked)
+        composeRule.onNodeWithTag("saved_backup_import_btn").performScrollTo().performClick()
+        composeRule.onNodeWithTag("kothakey_confirm_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("kothakey_dialog_confirm").performClick()
         assertEquals(1, importClicked)
 
         // Voice & Privacy switches + Voice Pack Guide dialog
@@ -203,8 +208,8 @@ class SavedScreenTest {
         assertFalse(config.personalLearningEnabled)
 
         composeRule.onNodeWithTag("saved_voice_pack_guide_btn").performScrollTo().performClick()
-        composeRule.onNodeWithTag("kothakey_confirm_dialog").assertIsDisplayed()
-        composeRule.onNodeWithTag("kothakey_dialog_confirm").performClick()
+        composeRule.onNodeWithTag("kothakey_voice_pack_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("kothakey_voice_dialog_open_settings").performClick()
         assertEquals(1, voiceSettingsOpened)
 
         // Consistent Bangla digits across 2x2 Clear Data grid (28 -> ২৮, 205 -> ২০৫, 1 -> ১)
@@ -255,7 +260,7 @@ class SavedScreenTest {
                             onExportBackup = {},
                             onImportBackup = {},
                             onClearData = {},
-                            onOpenVoiceSettings = {},
+                            onOpenVoiceSettings = { true },
                         )
                     }
                 }

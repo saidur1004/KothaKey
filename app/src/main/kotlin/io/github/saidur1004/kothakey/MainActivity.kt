@@ -61,8 +61,10 @@ import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.core.design.DynamicThemeResolver
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
+import io.github.saidur1004.kothakey.ui.components.KothaKeyAboutPrivacyDialog
 import io.github.saidur1004.kothakey.ui.components.KothaKeyAppHeader
 import io.github.saidur1004.kothakey.ui.components.KothaKeySegmentedTabBar
+import io.github.saidur1004.kothakey.ui.components.KothaKeyVoicePackHelpDialog
 import io.github.saidur1004.kothakey.ui.components.ResponsiveScreenContainer
 import io.github.saidur1004.kothakey.ui.screens.SavedClearTarget
 import io.github.saidur1004.kothakey.ui.screens.SavedScreen
@@ -322,11 +324,20 @@ class MainActivity : ComponentActivity() {
                             runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
                         },
                         onOpenVoiceSettings = {
-                            val opened = runCatching {
+                            val openedVoice = runCatching {
                                 startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
                             }.isSuccess
-                            if (!opened) {
-                                runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                            if (openedVoice) {
+                                true
+                            } else {
+                                val openedIme = runCatching {
+                                    startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                                }.isSuccess
+                                if (openedIme) {
+                                    true
+                                } else {
+                                    runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }.isSuccess
+                                }
                             }
                         },
                         onShowInputMethodPicker = {
@@ -369,7 +380,7 @@ private fun KothaKeyCompanionScreen(
     onImportBackup: () -> Unit,
     onClearLocalData: (SavedClearTarget) -> Unit,
     onOpenInputSettings: () -> Unit,
-    onOpenVoiceSettings: () -> Unit,
+    onOpenVoiceSettings: () -> Boolean,
     onShowInputMethodPicker: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -377,6 +388,24 @@ private fun KothaKeyCompanionScreen(
     var isImeEnabled by remember { mutableStateOf(false) }
     var isImeSelected by remember { mutableStateOf(false) }
     var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0=Try, 1=Themes, 2=Typing, 3=Saved
+    var showAboutPrivacyDialog by rememberSaveable { mutableStateOf(false) }
+    var showTypingVoiceGuideDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showAboutPrivacyDialog) {
+        KothaKeyAboutPrivacyDialog(
+            copy = copy,
+            versionName = BuildConfig.VERSION_NAME,
+            onDismiss = { showAboutPrivacyDialog = false },
+        )
+    }
+
+    if (showTypingVoiceGuideDialog) {
+        KothaKeyVoicePackHelpDialog(
+            copy = copy,
+            onOpenVoiceSettings = onOpenVoiceSettings,
+            onDismiss = { showTypingVoiceGuideDialog = false },
+        )
+    }
 
     fun refreshImeStatus() {
         val imm = context.getSystemService(InputMethodManager::class.java)
@@ -431,6 +460,7 @@ private fun KothaKeyCompanionScreen(
                 },
                 appThemeMode = config.appThemeMode,
                 onCycleAppThemeMode = onCycleAppThemeMode,
+                onOfflineBadgeClick = { showAboutPrivacyDialog = true },
             )
 
             KothaKeySegmentedTabBar(
@@ -478,7 +508,7 @@ private fun KothaKeyCompanionScreen(
                         copy = copy,
                         isExpandedLayout = isExpandedLayout,
                         onUpdateConfig = onUpdateConfig,
-                        onOpenVoiceSettings = onOpenVoiceSettings,
+                        onOpenVoiceSettings = { showTypingVoiceGuideDialog = true },
                     )
                 }
 
