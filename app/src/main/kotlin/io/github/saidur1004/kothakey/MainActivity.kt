@@ -295,15 +295,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onShowInputMethodPicker = {
                             val imm = getSystemService(InputMethodManager::class.java)
-                            val enabled = imm?.enabledInputMethodList?.any {
-                                it.packageName == packageName
-                            } == true
-                            if (!enabled) {
-                                // Must be enabled in Android Keyboard Settings before it can appear in Switch Keyboard picker
-                                runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-                            } else {
-                                imm?.showInputMethodPicker()
-                            }
+                            imm?.showInputMethodPicker()
                         },
                     )
                 }
@@ -973,9 +965,20 @@ private fun ThemeStudioCard(
             SettingSwitchRow(
                 title = "Key Borders",
                 subtitle = "Crisp tactile outlines around keycaps",
-                checked = config.showKeyBorders,
+                checked = config.showKeyBorders && config.keyShapeStyle != KeyShapeStyle.BORDERLESS,
                 palette = palette,
-                onCheckedChange = { v -> onUpdateConfig { it.copy(showKeyBorders = v) } },
+                onCheckedChange = { v ->
+                    onUpdateConfig {
+                        it.copy(
+                            showKeyBorders = v,
+                            keyShapeStyle = if (v && it.keyShapeStyle == KeyShapeStyle.BORDERLESS) {
+                                KeyShapeStyle.ROUNDED
+                            } else {
+                                it.keyShapeStyle
+                            },
+                        )
+                    }
+                },
             )
 
             StudioSliderRow(

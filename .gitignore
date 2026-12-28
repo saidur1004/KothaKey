@@ -51,3 +51,6 @@ desktop.ini
 
 # Kotlin / KSP
 .kotlin/
+.design_refs
+# Local design references
+design_refs/

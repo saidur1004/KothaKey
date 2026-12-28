@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.saidur1004.kothakey"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 8
-        versionName = "0.4.1-alpha03"
+        versionCode = 9
+        versionName = "0.4.1-alpha04"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

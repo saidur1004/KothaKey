@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ime_name">KothaKey</string>
-    <string name="subtype_kothakey_bilingual">Bangla Phonetic &amp; English</string>
-    <string name="subtype_bangla_phonetic">Bangla (Phonetic)</string>
-    <string name="subtype_english_us">English (US)</string>
+    <!-- Prefixed with aa_ so AAPT2 assigns the very first string slots (immune to future ID shifts into AndroidX strings) -->
+    <string name="aa_kothakey_ime_name">KothaKey</string>
+    <string name="aa_kothakey_subtype_bilingual">Bangla Phonetic &amp; English</string>
+    <string name="aa_kothakey_subtype_bangla">Bangla (Phonetic)</string>
 </resources>

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ime_name">KothaKey</string>
-    <string name="subtype_kothakey_bilingual">বাংলা ফোনেটিক ও ইংরেজি</string>
-    <string name="subtype_bangla_phonetic">বাংলা (ফোনেটিক)</string>
-    <string name="subtype_english_us">ইংরেজি (US)</string>
+    <string name="aa_kothakey_ime_name">KothaKey</string>
+    <string name="aa_kothakey_subtype_bilingual">বাংলা ফোনেটিক ও ইংরেজি</string>
+    <string name="aa_kothakey_subtype_bangla">বাংলা (ফোনেটিক)</string>
 </resources>

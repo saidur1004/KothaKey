@@ -7,20 +7,22 @@
 - **Project:** KothaKey (`io.github.saidur1004.kothakey`)
 - **Local Path:** `D:\NativeAppProjects\KothaKey`
 - **Remote:** `https://github.com/saidur1004/KothaKey.git` (Public, Proprietary `LICENSE`)
-- **Current Version / Milestone Tag:** `0.4.1-alpha03` (`versionCode = 8`, monotonic upgrade over `v0.4.1-alpha.2` `versionCode = 7`) / Pre-release tag **`v0.4.1-alpha.3`** (on `dev`)
-- **Current Phase:** **v0.4.1-alpha.3 Complete & Live-Picker Verified on `dev`** (Fixed OEM Keyboard Settings & Switch Keyboard discovery + `"KothaKey"` / `"Bangla Phonetic & English"` picker verified on Android 16 emulator alongside Gboard) → awaiting user's physical-phone sign-off before merging `dev` → `main`
+- **Current Version / Milestone Tag:** `0.4.1-alpha04` (`versionCode = 9`, monotonic upgrade over `v0.4.1-alpha.3` `versionCode = 8`) / Pre-release tag **`v0.4.1-alpha.4`** (on `dev`)
+- **Current Phase:** **v0.4.1-alpha.4 Complete & Verified on `dev`** (Fixed ColorOS/Realme/OEM `On-Screen Keyboard` visibility + permanent slot-0 `aa_kothakey_ime_name` label fix + `MainActivity` `Key Borders` & `Switch Keyboard` toggle fixes) → awaiting user's physical-phone sign-off before merging `dev` → `main`
 
-## IME Discovery & Choose Input Method Picker Fix (`v0.4.1-alpha.3`)
-- **Root Causes Diagnosed via Live Android 16 `dumpsys input_method`:**
-  1. In `v0.4.1-alpha.2`, setting `android:overridesImplicitlyEnabledSubtype="true"` on a single `bn_BD` subtype caused AOSP `InputMethodSubtypeSwitchingController` to set `mSubtypeName = null`, hiding/dropping KothaKey from OEM Switch Keyboard lists on `en_US` phones.
-  2. Setting literal `android:label="KothaKey"` (`labelRes = 0`) on `<service>` broke OEM Keyboard Settings filters that expect a standard `@string` `labelRes` (whereas Gboard omits `android:label` on `<service>` and inherits `<application android:label="@string/app_name">`).
-  3. Tapping `Switch Keyboard` before enabling KothaKey in Step 1 showed a picker containing only Gboard, and returning from the system picker dialog did not trigger `ON_RESUME`.
-- **Permanent Fix (Verified Live on Android 16 Emulator `fix_02_choose_input_method.png`):**
-  1. Removed `android:label` override on `<service>` in `ime-service/src/main/AndroidManifest.xml` (identical to Gboard `LatinIME`: inherits `<application android:label="@string/app_name">` = `"KothaKey"` / `"কথাকী (KothaKey)"` with non-zero `labelRes` and zero library string ID shift).
-  2. Removed `overridesImplicitlyEnabledSubtype="true"` in `method.xml` and declared BOTH `en_US` (`"Bangla Phonetic & English"`, `subtypeId=1263815425`) and `bn_BD` (`"Bangla (Phonetic)"`, `subtypeId=1263815426`) with `isAsciiCapable="true"` + `keep.xml` protection.
-  3. In `MainActivity.kt`, auto-route `Switch Keyboard` to `ACTION_INPUT_METHOD_SETTINGS` if KothaKey is not yet enabled, and refresh `isImeEnabled`/`isImeSelected` immediately in `onWindowFocusChanged`.
-  4. **Verified on Android 16 Emulator:** `ImeSubtypeListItem{mImeName=KothaKey mSubtypeName=Bangla Phonetic & English}` displayed directly below `Gboard / English (US)` in the real system Keyboard picker!
-- **Branches:** Strictly 2 branches — `main` (approved Phase 4 + all 7 risk fixes `897f9e9`) and `dev` (Phase 5 RC + `v0.4.1-alpha.1` fixes)
+## OEM `On-Screen Keyboard` Visibility & Slot-0 Label Fix (`v0.4.1-alpha.4`)
+- **Exact Root Cause Diagnosed via `git diff v0.5.0-rc.1..HEAD` & `aapt2`:**
+  1. Both `v0.4.1-alpha.2` (literal `android:label="KothaKey"`) and `v0.4.1-alpha.3` (omitted `android:label` on `<service>`) resulted in **`ServiceInfo.labelRes = 0`**, AND both added non-standard `method.xml` attributes (`subtypeId`, `imeSubtypeExtraValue`, `isAsciiCapable`, `overridesImplicitlyEnabledSubtype`). On ColorOS/Realme/OxygenOS, this caused `KothaKey` to disappear completely from `On-Screen Keyboard` settings (whereas `v0.5.0-rc.1` had a non-zero `@string` `ServiceInfo.labelRes` and minimal `method.xml`, and appeared immediately).
+  2. In `v0.5.0-rc.1`, `string/ime_name` had shifted resource IDs during an in-place upgrade into `androidx.core`'s `call_notification_incoming_text` (`"Incoming call"`).
+  3. In Companion App `MainActivity.kt`, `v0.4.1-alpha.3` hijacked `Switch Keyboard` into `ACTION_INPUT_METHOD_SETTINGS`, and toggling `Key Borders` ON while `keyShapeStyle == BORDERLESS` had no visible effect.
+- **Permanent Fix (`v0.4.1-alpha.4`, `versionCode = 9`):**
+  1. **Non-Zero, Shift-Proof Slot-0 IME Label:** Added `android:label="@string/aa_kothakey_ime_name"` on `KothaKeyInputMethodService` and prefixed subtype strings (`aa_kothakey_subtype_bangla`, `aa_kothakey_subtype_bilingual`) in both `values/strings.xml` and `values-bn/strings.xml`, protected by `app/src/main/res/raw/keep.xml`. Verified via `aapt2 dump xmltree` & `aapt2 dump resources` on R8 `app-benchmark.apk`: `KothaKeyInputMethodService` compiles to **`android:label=@0x7f0a0000`** (`slot #0`, permanently before `app_name` and `call_notification_*` — cannot shift on future upgrades!).
+  2. **Clean `v0.5.0-rc.1`-Matched `method.xml`:** Removed `subtypeId`, `imeSubtypeExtraValue`, `isAsciiCapable`, and `overridesImplicitlyEnabledSubtype`; kept standard `en_US` (`"Bangla Phonetic & English"`) + `bn_BD` (`"Bangla (Phonetic)"`) with `imeSubtypeMode="keyboard"`.
+  3. **Companion App Toggle Fixes (`MainActivity.kt`):** Restored `Switch Keyboard` to directly invoke `imm?.showInputMethodPicker()`, kept `onWindowFocusChanged` live status refresh, and fixed `Key Borders` toggle to automatically switch `BORDERLESS → ROUNDED` when turned ON.
+  4. **Verified on Android 16 Emulator (`KothaKey_Lite_16K`) + 92/92 Tests + 16 KB `zipalign`:**
+     - `dumpsys input_method`: `labelRes=0x7f0a0000 nonLocalizedLabel=null` and `ImeSubtypeListItem{mImeName=KothaKey mSubtypeName=Bangla Phonetic & English mShowInImeSwitcherMenu=true}` directly below Gboard.
+     - `app-benchmark.apk`: `1.92 MB` (`16KB=True`), `app-debug.apk`: `12.71 MB` (`16KB=True`), `app-release-unsigned.apk`: `1.91 MB` (`16KB=True`).
+- **Branches:** Strictly 2 branches — `main` (approved Phase 4 + all 7 risk fixes `897f9e9`) and `dev` (Phase 5 RC + `v0.4.1-alpha.1`–`alpha.4` fixes)
 
 ## v0.4.1-alpha.1 — Real-Phone Bugfixes, New HD App Icon & UX Upgrades (on `dev` ONLY)
 1. **New HD Brand App Icon & Cleanup:** Cropped and resampled `appIconUncoughyt.png` into `74.8 KB` of optimized WebP Adaptive Icons (`ic_launcher` + `ic_launcher_round` full-bleed royal-cobalt background + 59% safe-zone foreground), legacy `mdpi`–`xxxhdpi` mipmaps, Android 13+ monochrome vector (`ic_launcher_monochrome`), Splash & Companion App header logo (`ic_kothakey_logo`), and `store_assets/play_store_icon_512.png` (512×512 full-bleed). Removed legacy unused vectors and deleted `appIconUncoughyt.png` after visual verification (never tracked in Git).
