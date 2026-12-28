@@ -32,4 +32,10 @@
     <string name="studio_customization_title">কাস্টমাইজেশন</string>
     <string name="studio_key_borders_title">কী-বর্ডার</string>
     <string name="studio_font_balance_label">বাংলা ও ইংরেজি ফন্ট ব্যালেন্স</string>
+    <string name="typing_header_title">কিবোর্ড সেটিংস</string>
+    <string name="typing_section_input">টাইপিং ও ইনপুট</string>
+    <string name="typing_section_feedback">ফিডব্যাক ও সাউন্ড</string>
+    <string name="typing_section_clipboard">ক্লিপবোর্ড ও প্রাইভেসি</string>
+    <string name="typing_section_voice_layout">ভয়েস ও লেআউট</string>
+    <string name="ctrl_keyboard_height">কিবোর্ডের উচ্চতা</string>
 </resources>

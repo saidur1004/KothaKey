@@ -32,4 +32,10 @@
     <string name="studio_customization_title">Customization</string>
     <string name="studio_key_borders_title">Key borders</string>
     <string name="studio_font_balance_label">Bangla &amp; English font balance</string>
+    <string name="typing_header_title">Keyboard settings</string>
+    <string name="typing_section_input">Typing &amp; input</string>
+    <string name="typing_section_feedback">Feedback &amp; sounds</string>
+    <string name="typing_section_clipboard">Clipboard &amp; privacy</string>
+    <string name="typing_section_voice_layout">Voice &amp; layout</string>
+    <string name="ctrl_keyboard_height">Keyboard height</string>
 </resources>

@@ -37,11 +37,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -80,7 +76,6 @@ import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
 import io.github.saidur1004.kothakey.core.data.db.UserWordEntity
 import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.core.design.DynamicThemeResolver
-import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import io.github.saidur1004.kothakey.ui.components.KothaKeyAppHeader
@@ -88,13 +83,13 @@ import io.github.saidur1004.kothakey.ui.components.KothaKeySegmentedTabBar
 import io.github.saidur1004.kothakey.ui.components.ResponsiveScreenContainer
 import io.github.saidur1004.kothakey.ui.screens.ThemesScreen
 import io.github.saidur1004.kothakey.ui.screens.TryScreen
+import io.github.saidur1004.kothakey.ui.screens.TypingScreen
 import io.github.saidur1004.kothakey.ui.theme.KothaKeyAppTheme
 import io.github.saidur1004.kothakey.ui.theme.LocalKothaKeyAppColors
 import io.github.saidur1004.kothakey.ui.theme.resolveAppDarkMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 private enum class PanicClearTarget(val title: String, val description: String) {
     CLIPBOARD("Clear Clipboard History?", "All saved and pinned clipboard entries will be permanently deleted."),
@@ -392,7 +387,7 @@ private fun KothaKeyCompanionScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var isImeEnabled by remember { mutableStateOf(false) }
     var isImeSelected by remember { mutableStateOf(false) }
-    var activeTab by remember { mutableIntStateOf(0) } // 0=Sandbox, 1=Studio, 2=Controls, 3=Vault
+    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0=Try, 1=Themes, 2=Typing, 3=Saved
     var pendingClearTarget by remember { mutableStateOf<PanicClearTarget?>(null) }
 
     fun refreshImeStatus() {
@@ -516,11 +511,12 @@ private fun KothaKeyCompanionScreen(
                 }
 
                 2 -> {
-                    KeyboardControlsCard(
+                    TypingScreen(
                         config = config,
                         copy = copy,
-                        palette = palette,
+                        isExpandedLayout = isExpandedLayout,
                         onUpdateConfig = onUpdateConfig,
+                        onOpenVoiceSettings = onOpenVoiceSettings,
                     )
                 }
 
@@ -561,36 +557,6 @@ private fun KothaKeyCompanionScreen(
 
             Spacer(Modifier.height(12.dp))
         }
-    }
-}
-
-@Composable
-private fun StudioSliderRow(
-    label: String,
-    valueLabel: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    palette: KothaKeyColorPalette,
-    onValueChange: (Float) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = Color(palette.primaryText))
-            Text(valueLabel, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color(palette.accent))
-        }
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onValueChange,
-            valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = Color(palette.accent),
-                activeTrackColor = Color(palette.accent),
-                inactiveTrackColor = Color(palette.keyBorder),
-            ),
-        )
     }
 }
 
@@ -667,128 +633,6 @@ private fun LocalBackupCard(
                         fontSize = 11.5.sp,
                         color = Color(palette.accent),
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeyboardControlsCard(
-    config: KeyboardConfig,
-    copy: AppCopy,
-    palette: KothaKeyColorPalette,
-    onUpdateConfig: ((KeyboardConfig) -> KeyboardConfig) -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = Color(palette.appSurface),
-        border = BorderStroke(1.dp, Color(palette.keyBorder)),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(copy.controlsTitle, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(palette.primaryText))
-
-            SettingSwitchRow("Per-App Language Memory", "Remember Bangla/English per app (WhatsApp vs Chrome)", config.perAppLanguageMemory, palette) {
-                onUpdateConfig { c -> c.copy(perAppLanguageMemory = it) }
-            }
-            SettingSwitchRow("Number Row", "Show 1–0 (or ১–০) row above QWERTY", config.showNumberRow, palette) {
-                onUpdateConfig { c -> c.copy(showNumberRow = it) }
-            }
-            SettingSwitchRow("Bangla Key Hints", "Show subtle Bangla phonetic hints on keycaps", config.showBanglaKeyHints, palette) {
-                onUpdateConfig { c -> c.copy(showBanglaKeyHints = it) }
-            }
-            SettingSwitchRow("Bengali Digits (০–৯)", "Also toggleable in 1 tap from the keyboard toolbar", config.bengaliDigitsByDefault, palette) {
-                onUpdateConfig { c -> c.copy(bengaliDigitsByDefault = it) }
-            }
-            SettingSwitchRow("Double-Space Punctuation", "Double-tap Space for । (Bangla) or . (English)", config.doubleSpacePunctuation, palette) {
-                onUpdateConfig { c -> c.copy(doubleSpacePunctuation = it) }
-            }
-            SettingSwitchRow("Clipboard History", "Offline clipboard with 8KB limit & 60-item cap", config.clipboardHistoryEnabled, palette) {
-                onUpdateConfig { c -> c.copy(clipboardHistoryEnabled = it) }
-            }
-            SettingSwitchRow("OTP / PIN Auto-Skip", "Skip 4–8 digit codes, cards & tokens automatically", config.clipboardOtpHeuristicSkip, palette) {
-                onUpdateConfig { c -> c.copy(clipboardOtpHeuristicSkip = it) }
-            }
-            SettingSwitchRow("Haptic Feedback", "Zero-permission native tactile tap", config.hapticEnabled, palette) {
-                onUpdateConfig { c -> c.copy(hapticEnabled = it) }
-            }
-            SettingSwitchRow("Key Press Sound", "System audio feedback on tap", config.soundEnabled, palette) {
-                onUpdateConfig { c -> c.copy(soundEnabled = it) }
-            }
-            SettingSwitchRow("Auto-Capitalize (English)", "Disabled automatically in Bangla Phonetic mode", config.autoCapitalize, palette) {
-                onUpdateConfig { c -> c.copy(autoCapitalize = it) }
-            }
-
-            OptionChipRow(
-                title = "Clipboard Auto-Expire (Unpinned Clips)",
-                options = listOf(1 to "1 Hour", 24 to "24 Hours", 72 to "3 Days"),
-                selectedValue = config.clipboardAutoExpireHours,
-                palette = palette,
-                onSelect = { hours -> onUpdateConfig { it.copy(clipboardAutoExpireHours = hours) } },
-            )
-            OptionChipRow(
-                title = "Default Voice Typing Language (Long-press 🎤 to switch)",
-                options = listOf("bn-BD" to "বাংলা (BD)", "bn-IN" to "বাংলা (IN)", "en-US" to "English"),
-                selectedValue = config.defaultVoiceLocale,
-                palette = palette,
-                onSelect = { loc -> onUpdateConfig { it.copy(defaultVoiceLocale = loc) } },
-            )
-            OptionChipRow(
-                title = "Key Shape Style",
-                options = KeyShapeStyle.entries.map { it to it.displayName },
-                selectedValue = config.keyShapeStyle,
-                palette = palette,
-                onSelect = { shape -> onUpdateConfig { it.copy(keyShapeStyle = shape, customCornerRadiusDp = -1f) } },
-            )
-            StudioSliderRow(
-                label = "Keyboard Height",
-                valueLabel = "${(config.heightScale * 100).roundToInt()}%",
-                value = config.heightScale,
-                range = 0.85f..1.50f,
-                palette = palette,
-                onValueChange = { scale ->
-                    val snapped = (scale * 20f).roundToInt() / 20f
-                    onUpdateConfig { it.copy(heightScale = snapped) }
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun <T> OptionChipRow(
-    title: String,
-    options: List<Pair<T, String>>,
-    selectedValue: T,
-    palette: KothaKeyColorPalette,
-    onSelect: (T) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = Color(palette.primaryText))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            options.forEach { (value, label) ->
-                val selected = value == selectedValue
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelect(value) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) Color(palette.accent) else Color(palette.surfaceElevated),
-                    border = BorderStroke(1.dp, if (selected) Color(palette.accent) else Color(palette.keyBorder)),
-                ) {
-                    Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = label,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) Color(palette.onAccent) else Color(palette.primaryText),
-                        )
-                    }
                 }
             }
         }
@@ -990,36 +834,6 @@ private fun PanicActionButton(
                 color = if (emphasized) Color(palette.accent) else Color(palette.primaryText),
             )
         }
-    }
-}
-
-@Composable
-private fun SettingSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    palette: KothaKeyColorPalette,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(palette.primaryText))
-            Text(subtitle, fontSize = 11.sp, color = Color(palette.secondaryText))
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(palette.onAccent),
-                checkedTrackColor = Color(palette.accent),
-                uncheckedTrackColor = Color(palette.surfaceElevated),
-                uncheckedBorderColor = Color(palette.keyBorder),
-            ),
-        )
     }
 }
 

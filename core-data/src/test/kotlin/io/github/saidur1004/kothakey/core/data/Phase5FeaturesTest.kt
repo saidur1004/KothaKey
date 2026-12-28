@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
 import io.github.saidur1004.kothakey.core.data.db.UserWordEntity
 import io.github.saidur1004.kothakey.core.design.AppThemeMode
+import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
 import kotlinx.coroutines.flow.first
@@ -145,5 +146,39 @@ class Phase5FeaturesTest {
         // Reset back to SYSTEM
         repo.setAppThemeMode(AppThemeMode.SYSTEM)
         assertEquals(AppThemeMode.SYSTEM, repo.configFlow.first().appThemeMode)
+    }
+
+    @Test
+    fun keyboardPreferencesRepository_persistsTypingSettingsAndClampsHeightBounds() = runTest {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val um = context.getSystemService(UserManager::class.java)
+        shadowOf(um).setUserUnlocked(true)
+
+        val repo = KeyboardPreferencesRepository(context)
+        repo.updateConfig {
+            it.copy(
+                showNumberRow = false,
+                bengaliDigitsByDefault = true,
+                clipboardAutoExpireHours = 72,
+                defaultVoiceLocale = "en-US",
+                keyShapeStyle = KeyShapeStyle.PILL,
+                heightScale = 2.5f, // should clamp to 1.50f
+            )
+        }
+
+        val saved = repo.configFlow.first()
+        assertFalse(saved.showNumberRow)
+        assertTrue(saved.bengaliDigitsByDefault)
+        assertEquals(72, saved.clipboardAutoExpireHours)
+        assertEquals("en-US", saved.defaultVoiceLocale)
+        assertEquals(KeyShapeStyle.PILL, saved.keyShapeStyle)
+        assertEquals(1.50f, saved.heightScale, 0.001f)
+
+        // Lower bound clamp check (0.85f)
+        repo.updateConfig { it.copy(heightScale = 0.2f) }
+        assertEquals(0.85f, repo.configFlow.first().heightScale, 0.001f)
+
+        // Restore clean defaults
+        repo.updateConfig { KeyboardConfig() }
     }
 }

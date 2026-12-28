@@ -7,8 +7,13 @@
 - **Project:** KothaKey (`io.github.saidur1004.kothakey`)
 - **Local Path:** `D:\NativeAppProjects\KothaKey`
 - **Remote:** `https://github.com/saidur1004/KothaKey.git` (Public, Proprietary `LICENSE`)
-- **Current Version / Milestone Tag:** `0.4.1-alpha04` (`versionCode = 9`) — Redesign Prompt 3 (`02_studio(Themes)` / `Themes` Screen) complete on `dev` (`main` untouched at `6ccc2d5`)
-- **Current Phase:** **UI Redesign Prompt 3 (`Themes` / `থিম` Screen) Complete & Live-AVD Verified on `dev`** (`114 / 114` tests passing, `0` lint errors, `0` warnings, `0` logcat errors; 1:1 preview-to-Canvas-IME theme sync verified live) → ready for Prompt 4 (Tab 2 Typing Settings)
+- **Current Version / Milestone Tag:** `0.4.1-alpha04` (`versionCode = 9`) — Redesign Prompt 4 (`03_Control(Typing)` / `Typing` Screen) complete on `dev` (`main` untouched at `6ccc2d5`)
+- **Current Phase:** **UI Redesign Prompt 4 (`Typing` / `সেটিংস` Screen) Complete & Live-AVD Verified on `dev`** (`119 / 119` tests passing, `0` lint errors, `0` warnings, `0` logcat errors; live `Number Row OFF + Pill` reflection verified on real Canvas IME) → ready for Prompt 5 (Tab 3 Saved & Privacy + Dialogs)
+
+## Companion App Redesign — Prompt 4: Screen 3 (`Typing` / `সেটিংস`) (on `dev` ONLY)
+1. **4 Grouped Tonal Cards (`TypingScreen.kt`):** Organized all 14 existing controls cleanly into `Typing & Input` (6 switches), `Feedback & Sounds` (2 switches), `Clipboard & Privacy` (2 switches + localized 3-pill Auto-Expire), and `Voice & Layout` (3 Voice Language chips + System Voice & Offline Pack settings link + 4 Key Shape Style chips + true proportional `85%–150%` Keyboard Height slider).
+2. **Overflow, Accessibility & Single-Language Guards:** Zero `/` bilingual headers, consistent locale-aware digits (`৬০টি`, `৮ KB`, `৪–৮`, `১ ঘণ্টা / ২৪ ঘণ্টা / ৩ দিন`, `৮৫% / ১০০% / ১৫০%`), `FlowRow` chip groups safe at `360dp` + `fontScale 1.3–1.5`, `>= 52dp` switch touch targets, and `activeTab` upgraded to `rememberSaveable` so rotation preserves the active tab.
+3. **Verification (`KothaKey_Lite_16K` + Gradle):** `119 / 119` tests PASS ([TypingScreenTest.kt](file:///D:/NativeAppProjects/KothaKey/app/src/test/kotlin/io/github/saidur1004/kothakey/ui/screens/TypingScreenTest.kt) + DataStore persistence & height-bounds test in `Phase5FeaturesTest.kt`); visually verified Light/Dark top & scrolled bottom, EN/BN, `fontScale 1.3`, `sw600dp` Tablet 2-column, and live KothaKey Canvas IME update (`Number Row OFF + Pill shape`) with **`0` logcat errors**; emulator cleanly killed (`5.96 GB` free RAM).
 
 ## Companion App Redesign — Prompt 3: Screen 2 (`Themes` / `থিম`) (on `dev` ONLY)
 1. **Decoupled App Appearance vs. Keyboard Theme (`ThemesScreen.kt`):** Added a dedicated top `অ্যাপের লুক` / `App appearance` card (`System | Light | Dark` segmented control wired directly to `appThemeMode`) cleanly separated from `কিবোর্ডের থিম` / `Keyboard theme` studio + `Reset` action.
