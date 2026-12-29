@@ -69,6 +69,9 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxHeapSize = "1536m"
+        }
     }
 
     // 16 KB page size compliance (uncompressed, page-aligned native libs if any ever exist)

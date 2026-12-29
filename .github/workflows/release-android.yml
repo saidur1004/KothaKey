@@ -57,8 +57,23 @@ jobs:
           fi
           echo "PASS: KMP purity & Room non-destructive migration checks succeeded."
 
-      - name: Run Unit, Robolectric, SQLite Migration, Lint, Debug & R8 Release Builds
-        run: ./gradlew testDebugUnitTest test lint assembleDebug assembleRelease bundleRelease --no-daemon
+      - name: Run Unit, Compose UI, Robolectric & SQLite Migration Tests
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest test --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseParallelGC" 2>&1 | tee gradle-tests.log || {
+            ERR_SUMMARY=$(grep -E "(FAILED|Exception|Error:|OutOfMemoryError|What went wrong)" gradle-tests.log | tail -n 15 | tr '\n' ' ')
+            echo "::error title=Gradle Tests Failed::${ERR_SUMMARY}"
+            exit 1
+          }
+
+      - name: Run Lint, Debug & R8 Release Builds
+        run: |
+          set -o pipefail
+          ./gradlew lint assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseParallelGC" 2>&1 | tee gradle-build.log || {
+            ERR_SUMMARY=$(grep -E "(FAILED|Exception|Error:|OutOfMemoryError|What went wrong)" gradle-build.log | tail -n 15 | tr '\n' ' ')
+            echo "::error title=Gradle Build Failed::${ERR_SUMMARY}"
+            exit 1
+          }
 
       - name: Privacy Audit (Debug & Release Merged Manifests must have ZERO network/audio/vibrate/contacts permissions)
         run: |
