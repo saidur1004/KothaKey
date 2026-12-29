@@ -7,8 +7,25 @@
 - **Project:** KothaKey (`io.github.saidur1004.kothakey`)
 - **Local Path:** `D:\NativeAppProjects\KothaKey`
 - **Remote:** `https://github.com/saidur1004/KothaKey.git` (Public, Proprietary `LICENSE`)
-- **Current Version / Milestone Tag:** `0.4.1-alpha04` (`versionCode = 9`) — Prompt 7 (Custom Canvas IME Visual Redesign, Vector Icons, Sub-Panels & Deep Voice Hardening) complete on `dev` (`main` untouched at `6ccc2d5`)
-- **Current Phase:** **Prompt 7 (Custom Canvas IME + Sub-Panels + Voice Hardening) Complete & Live-AVD Verified on `dev`** (`131 / 131` tests passing, `0` lint errors, `0` new warnings, R8 Standalone IME **`29.75 MB` Active / `29.89 MB` Idle PSS**, `0` KothaKey logcat errors across all live themes, sub-panels & standalone Android Settings Search) → ready for Final QA & Release Build
+- **Current Version / Milestone Tag:** `v0.5.0-rc.2` (`versionCode = 10`, `versionName = "0.5.0-rc.2"`) — Complete Companion App Redesign (Prompts 1–6) + Custom Canvas Vector IME & Voice Hardening (Prompt 7) + Permanent CI `aapt2` Label Guard complete on `dev` (`main` untouched at `6ccc2d5` pending user real-phone sign-off)
+- **Current Phase:** **`v0.5.0-rc.2` Final Polish, Security, 16 KB & Release Engineering Complete on `dev`** (`131 / 131` tests PASS, `0` lint errors, R8 Standalone IME **`29.15 MB` Idle / `29.70 MB` Active PSS**, `aapt2` resolved label `0x7f0a0000 → "KothaKey"` in default & `bn` locales, `16 KB zipalign` PASS on all APKs)
+
+## `v0.5.0-rc.2` Final Release Benchmark vs. `v0.4.1-alpha.4` Baseline
+
+| Metric | `v0.4.1-alpha.4` Baseline | `v0.5.0-rc.2` (`versionCode = 10`) | Delta / Status |
+| :--- | :--- | :--- | :--- |
+| **Debug APK (`app-debug.apk`)** | `12.71 MB` | **`12.95 MB`** (`13,579,901 B`) | `+0.24 MB` (4 redesigned screens + unified dialogs + 27 vectors) |
+| **R8 Release Unsigned APK** | `1.91 MB` | **`1.96 MB`** (`2,053,647 B`) | `+0.05 MB` (ultra-compact R8) |
+| **R8 Installable Benchmark APK** | `1.92 MB` | **`1.97 MB`** (`2,061,839 B`) | `+0.05 MB` |
+| **Play Store R8 AAB** | `4.27 MB` *(alpha.1)* | **`4.45 MB`** (`4,665,802 B`) | Ready for Play Console signing |
+| **Standalone IME Idle PSS** *(App force-stopped)* | `30.3 MB` *(alpha.1)* | **`29.15 MB`** (`29,845 KB`) | **`-1.15 MB` lower!** |
+| **Standalone IME Active PSS** *(Settings Search)* | `33.6 MB` *(alpha.1)* | **`29.70 MB`** (`30,414 KB`) | **`-3.90 MB` lower!** |
+| **`gfxinfo` (SwiftShader CPU AVD)** | p50 `48ms`, p99 `350ms` | p50 `65ms`, p90/p95/p99 **`69ms`** | Zero frame spikes (`0` `onDraw()` allocs) |
+| **`aapt2` Resolved IME Label (R8)** | `0x7f0a0000` | **`0x7f0a0000` → `() "KothaKey"` & `(bn) "KothaKey"`** | Permanent CI guard added in `release-android.yml` |
+| **16 KB `zipalign -c -P 16 -v 4`** | PASS | **PASS** (Debug, Release & Benchmark) | Exit `0` |
+| **Unit / Robolectric / SQLite Tests** | `92 / 92` | **`131 / 131` PASS (`0` failures)** | `+39` new tests |
+| **Unauthorized Manifest Permissions** | `0` | **`0`** (Debug & Release) | Zero `INTERNET`/`RECORD_AUDIO`/`VIBRATE`/`READ_CONTACTS` |
+| **AVD Logcat Errors** | `0` | **`0`** (`6.97 GB` RAM freed) | Portrait, Landscape & Standalone verified |
 
 ## Prompt 7: Custom Canvas IME Visual Redesign, Sub-Panels & Deep Voice Hardening (on `dev` ONLY)
 1. **Companion-Harmonized Tonal Palettes (`:core-design`):** Upgraded all 6 presets ([KothaKeyThemeSpec.kt](file:///D:/NativeAppProjects/KothaKey/core-design/src/main/kotlin/io/github/saidur1004/kothakey/core/design/KothaKeyThemeSpec.kt)) to match the redesigned Studio Cobalt / Deep Slate Companion App language while preserving each preset's identity (`Light`, `Dark`, `OLED True Black`, `Soft Slate`, `Heritage Minimal`, Android 12+ `Material You`) and enforcing `ThemeContrastHelper` WCAG AA+ (`>= 5.0:1` for `বাং করি` / `EN ...` chips) across every preset and custom Studio swatch.

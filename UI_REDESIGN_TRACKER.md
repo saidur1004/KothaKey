@@ -48,12 +48,13 @@
 
 ---
 
-## 4. Mandatory Verification Checklist (Every Redesign Prompt)
-- [ ] `.\gradlew.bat testDebugUnitTest test lint assembleDebug assembleRelease assembleBenchmark --no-daemon` passes (`0` lint errors, `0` warnings)
-- [ ] Zero `INTERNET` / `RECORD_AUDIO` / `VIBRATE` / `READ_CONTACTS` in merged manifests
-- [ ] Zero `java.*` / `android.*` imports in `:engine-phonetic` & `:engine-suggestions`
-- [ ] Zero Jetpack Compose dependencies added to `:core-design` or `:ime-service`
-- [ ] 16 KB `zipalign -c -P 16 4` PASS on Debug & Release/Benchmark APKs
-- [ ] Single-language audit: zero `/` bilingual headers, zero mixed Latin/Bengali digits, zero hardcoded scroll captions
-- [ ] Light + Dark + EN + BN + `fontScale = 1.4` + Landscape visual verification
-- [ ] `design_refs/` & `FigmaLinks.txt` remain 100% gitignored (`git ls-files` clean)
+## 4. Mandatory Verification Checklist (`v0.5.0-rc.2`, `versionCode = 10`)
+- [x] `.\gradlew.bat testDebugUnitTest test lint assembleDebug assembleRelease assembleBenchmark bundleRelease --no-daemon` passes (`131/131` tests, `0` lint errors, `0` new warnings)
+- [x] Zero `INTERNET` / `RECORD_AUDIO` / `VIBRATE` / `READ_CONTACTS` in Debug & Release merged manifests
+- [x] Zero `java.*` / `android.*` imports in `:engine-phonetic` & `:engine-suggestions`
+- [x] Zero Jetpack Compose dependencies added to `:core-design` or `:ime-service`
+- [x] 16 KB `zipalign -c -P 16 -v 4` PASS on Debug, Release-unsigned & Benchmark APKs
+- [x] `aapt2` R8 Release resolved IME label `0x7f0a0000 → "KothaKey"` in default & `bn` locales + permanent CI guard in `.github/workflows/release-android.yml`
+- [x] Single-language audit: zero `/` bilingual headers, zero mixed Latin/Bengali digits, zero hardcoded scroll captions
+- [x] Light + Dark + EN + BN + `fontScale = 1.3–1.5` + Portrait + Landscape + `sw600dp` Tablet + Standalone IME visual & `logcat` (`0` errors) verification
+- [x] `design_refs/` & `FigmaLinks.txt` remain 100% gitignored (`git ls-files` clean)

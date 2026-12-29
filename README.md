@@ -11,8 +11,8 @@ KothaKey is a privacy-first, **Zero-Internet**, ad-free keyboard built in native
 - **Zero-Internet Guarantee:** Zero `INTERNET` or network permissions in `AndroidManifest.xml`. Keystrokes never leave your device.
 - **No Ads & No Telemetry:** Zero tracking SDKs, zero cloud backup (`android:allowBackup="false"`), and strict auto-incognito on password, OTP, and `IME_FLAG_NO_PERSONALIZED_LEARNING` fields.
 - **Hybrid Performance Architecture:**
-  - **Android IME (`:ime-service`)**: Custom hardware-accelerated Android `View`/`Canvas` for low RAM and sub-frame touch latency.
-  - **Companion App (`:app`)**: Jetpack Compose + Material 3 with 5 curated high-contrast themes (`Light`, `Dark`, `OLED True Black`, `Soft Slate`, `Heritage Minimal`).
+  - **Android IME (`:ime-service`)**: Custom hardware-accelerated Android `View`/`Canvas` with 27 zero-allocation geometric vector icons, 6 fixed-height lazy sub-panels, and `<30 MB` standalone R8 RAM (`29.15 MB` Idle / `29.70 MB` Active PSS).
+  - **Companion App (`:app`)**: Redesigned flat tonal Jetpack Compose + Material 3 UI (`Try`, `Themes`, `Typing`, `Saved`, and unified dialogs) with decoupled `System / Light / Dark` App Appearance and 6 high-contrast Keyboard themes (`Light`, `Dark`, `OLED True Black`, `Soft Slate`, `Heritage Minimal`, Android 12+ `Material You`).
 - **KMP-Ready Clean-Room Shared Core:** `:engine-phonetic` and `:engine-suggestions` are 100% pure Kotlin (`commonMain`-clean, zero `java.*` or `android.*` lock-in) so the exact same phonetic engine and Golden Test Vectors power future Windows (TSF + `mingwX64` DLL) and macOS (InputMethodKit + XCFramework) hosts.
 
 ## Modules

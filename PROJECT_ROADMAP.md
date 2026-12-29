@@ -77,13 +77,11 @@ KothaKey preserves Bangladeshi Avro Phonetic muscle memory via a **100% clean-ro
 - [x] Dual-Mode Zero-Permission Bangla-English Voice Typing Bridge (`VoiceBridgeActivity` task-isolated & rotation-hardened + `PendingVoiceCommitStore` + Robolectric verified)
 - [x] Compiled Clean-Room `KKLX` Binary Lexicon (`3,022` entries in `53.5 KB` async loaded + Bangla Suffix Support + `:tools-lexicon-builder`)
 
-### Phase 5 — Theme Studio, Release Engineering & Play Store RC *(Built on `dev` → `v0.5.0-rc.1`, Pending Phone Verification)*
-- [x] Premium Theme Studio (custom canvas/accent colors with automatic WCAG contrast, key borders, opacity, gap, radius, Bangla/English optical font balance, real-time interactive mini keyboard preview) + Android 12+ Material You Dynamic Color
-- [x] 3-Step Visual Onboarding Wizard + Full Bilingual Companion UI (`values/strings.xml` + `values-bn/strings.xml` + instant `EN ↔ বাংলা` pill) + Zero-Internet Trust UX
-- [x] Android 13+ Monochrome Themed App Icon + AndroidX SplashScreen API
-- [x] Per-App Language Memory (toggleable, Direct-Boot & Incognito safe)
-- [x] Cloud-Free Local JSON Backup & Restore via Android SAF (zero storage permission, Clipboard excluded, `<= 2 MB` + schema/malformed guards)
-- [x] Non-debuggable R8 Release APK (`1.82 MB`) & Play Store AAB (`4.17 MB`), ProGuard/R8 rules, environment-gated signing, R8 Standalone IME PSS (`33.5 MB` Idle / `39.3 MB` Active), and Multi-Screen 16 KB AVD E2E
+### Phase 5 — Full Redesign, Vector IME, Voice Hardening & Play Store RC (`v0.5.0-rc.2`, Pending Phone Verification)
+- [x] Full Flat Tonal Companion App Redesign (`Try`, `Themes`, `Typing`, `Saved`) + Unified Dialogs (`KothaKeyConfirmDialog`, `KothaKeyQuickSnippetDialog`, `KothaKeyVoicePackHelpDialog`, `KothaKeyAboutPrivacyDialog`) + Decoupled App Appearance (`System / Light / Dark`) + WCAG AA contrast & locale-aware digits
+- [x] Custom Canvas Vector IME Redesign (27 zero-allocation `Path` vector icons, harmonized 6 presets + Material You, `>= 5.0:1` `বাং করি`/`EN` chip contrast, Android 16 Edge-to-Edge Portrait/Landscape insets fix, polished 6 sub-panels & 15-tile `>` Tools)
+- [x] Deep Bangla-English Voice Hardening (`VoiceBridgeActivity` timeout & speech error/empty/cancel status, `VoiceInputHelper` API 26–27 null-token & subtype fix, `PendingVoiceCommitStore` 20s TTL paste-chip & Password block)
+- [x] Non-debuggable R8 Release APK (`1.96 MB`), Installable R8 Benchmark APK (`1.97 MB`), Debug APK (`12.95 MB`), Play Store AAB (`4.45 MB`), R8 Standalone IME PSS (`29.15 MB` Idle / `29.70 MB` Active), permanent CI `aapt2` resolved-label guard (`0x7f0a0000 → "KothaKey"`), and `131/131` passing tests
 - [x] Play Store & Privacy Package (`docs/privacy-policy.html`, `PRIVACY_POLICY.md`, `PLAY_STORE_LISTING.md`, `PLAY_STORE_RELEASE_GUIDE.md`, `KMP_NEXT_STAGE.md`)
 - [ ] User physical-phone verification → `dev` → `main` merge → Signed Play Console Closed Testing (12+ testers, 14 days) → v1.0 Production Launch
 

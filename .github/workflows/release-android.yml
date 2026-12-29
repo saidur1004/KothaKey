@@ -82,6 +82,49 @@ jobs:
           test -f "$REL_APK"
           "$ZIPALIGN" -c -P 16 -v 4 "$REL_APK" | tail -n 10
 
+      - name: Resolved IME Label, method.xml & Icon Guard (aapt2 on R8 Release APK)
+        run: |
+          AAPT2=$(find "${ANDROID_HOME}/build-tools" -name aapt2 | sort -V | tail -n 1)
+          REL_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          echo "Using aapt2: $AAPT2 on $REL_APK"
+          MANIFEST_TREE=$("$AAPT2" dump xmltree "$REL_APK" --file AndroidManifest.xml)
+          LABEL_HEX=$(echo "$MANIFEST_TREE" | awk '
+            /E: service / { in_svc=1; lbl=""; matched=0; next }
+            in_svc && /E: (activity|receiver|provider|application) / { in_svc=0 }
+            in_svc && /android:label\(/ { if (match($0, /@0x[0-9a-fA-F]+/)) lbl=substr($0, RSTART+1, RLENGTH-1) }
+            in_svc && /KothaKeyInputMethodService/ { matched=1 }
+            in_svc && matched && lbl != "" { print lbl; exit }
+          ')
+          echo "Resolved KothaKeyInputMethodService labelRes: $LABEL_HEX"
+          if [ -z "$LABEL_HEX" ] || [ "$LABEL_HEX" = "0x0" ]; then
+            echo "ERROR: KothaKeyInputMethodService has missing or zero labelRes!"
+            exit 1
+          fi
+          RES_DUMP=$("$AAPT2" dump resources "$REL_APK")
+          RES_BLOCK=$(echo "$RES_DUMP" | awk -v id="$LABEL_HEX" '
+            $0 ~ ("resource " id " ") { show=1; print; next }
+            show && /^[[:space:]]+resource 0x/ { exit }
+            show { print }
+          ')
+          echo "$RES_BLOCK"
+          if ! echo "$RES_BLOCK" | grep -q '() "KothaKey"'; then
+            echo "ERROR: Default locale labelRes ($LABEL_HEX) did NOT resolve to KothaKey!"
+            exit 1
+          fi
+          if ! echo "$RES_BLOCK" | grep -q '(bn) "KothaKey"'; then
+            echo "ERROR: Bangla locale labelRes ($LABEL_HEX) did NOT resolve to KothaKey!"
+            exit 1
+          fi
+          if ! echo "$RES_DUMP" | grep -q 'ic_kothakey_logo'; then
+            echo "ERROR: ic_kothakey_logo missing from R8 Release APK!"
+            exit 1
+          fi
+          if grep -Eq 'isAsciiCapable|subtypeId' ime-service/src/main/res/xml/method.xml; then
+            echo "ERROR: Non-standard attributes detected in method.xml!"
+            exit 1
+          fi
+          echo "PASS: R8 Release APK labelRes ($LABEL_HEX) resolves strictly to KothaKey in default & bn locales, method.xml is clean, and ic_kothakey_logo is preserved."
+
       - name: Prepare Release Artifacts & SHA-256 Checksums
         id: artifacts
         env:
