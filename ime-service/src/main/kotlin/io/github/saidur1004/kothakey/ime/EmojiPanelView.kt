@@ -11,11 +11,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
+import io.github.saidur1004.kothakey.core.design.ThemeContrastHelper
 import io.github.saidur1004.kothakey.engine.suggestions.EmojiCategory
 import io.github.saidur1004.kothakey.engine.suggestions.OfflineEmojiCatalog
 
@@ -46,8 +48,8 @@ class EmojiPanelView(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
-    private val backButton = TextView(context)
-    private val searchToggleBtn = TextView(context)
+    private val backButton = ImageView(context)
+    private val searchToggleBtn = ImageView(context)
     private val categoryTabViews = mutableListOf<Pair<EmojiCategory, TextView>>()
 
     private val searchContainer = LinearLayout(context).apply {
@@ -55,7 +57,7 @@ class EmojiPanelView(
         visibility = View.GONE
     }
     private val searchQueryTv = TextView(context)
-    private val searchClearBtn = TextView(context)
+    private val searchClearBtn = ImageView(context)
     private val quickTagRow = LinearLayout(context).apply { orientation = HORIZONTAL }
     private val miniKeysContainer = LinearLayout(context).apply { orientation = VERTICAL }
 
@@ -73,7 +75,7 @@ class EmojiPanelView(
         buildHeader()
         buildSearchPanel()
 
-        addView(headerBar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+        addView(headerBar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
         addView(scrollView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         addView(searchContainer, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -84,11 +86,8 @@ class EmojiPanelView(
     private fun buildHeader() {
         headerBar.setPadding(dp(6), dp(4), dp(6), dp(4))
         backButton.apply {
-            text = "←"
             contentDescription = "Back to keyboard"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(17f))
-            typeface = Typeface.DEFAULT_BOLD
+            scaleType = ImageView.ScaleType.CENTER
             setOnClickListener {
                 performTapFeedback()
                 if (searchMode) {
@@ -98,13 +97,11 @@ class EmojiPanelView(
                 }
             }
         }
-        headerBar.addView(backButton, LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT))
+        headerBar.addView(backButton, LayoutParams(dp(44), ViewGroup.LayoutParams.MATCH_PARENT))
 
         searchToggleBtn.apply {
-            text = "🔍"
             contentDescription = "Search emojis"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(15f))
+            scaleType = ImageView.ScaleType.CENTER
             setOnClickListener {
                 performTapFeedback()
                 toggleSearchMode(!searchMode)
@@ -112,7 +109,7 @@ class EmojiPanelView(
         }
         headerBar.addView(
             searchToggleBtn,
-            LayoutParams(dp(38), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(4) },
+            LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(4) },
         )
 
         val tabRow = LinearLayout(context).apply {
@@ -165,11 +162,8 @@ class EmojiPanelView(
             setPadding(dp(10), dp(5), dp(10), dp(5))
         }
         searchClearBtn.apply {
-            text = "⌫"
             contentDescription = "Backspace search query"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(14f))
-            typeface = Typeface.DEFAULT_BOLD
+            scaleType = ImageView.ScaleType.CENTER
             setOnClickListener {
                 performTapFeedback()
                 if (searchQuery.isNotEmpty()) {
@@ -302,9 +296,20 @@ class EmojiPanelView(
     }
 
     private fun updateStyles() {
-        backButton.setTextColor(palette.primaryText.toInt())
+        val backTint = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.specialKeyBackground).toInt()
+        val searchTint = if (searchMode) {
+            ThemeContrastHelper.ensureReadableTextColor(palette.onAccent, palette.accent).toInt()
+        } else {
+            ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.keyBackground).toInt()
+        }
+        val keyPrimaryText = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.keyBackground).toInt()
+        val keySecondaryText = ThemeContrastHelper.ensureReadableTextColor(palette.secondaryText, palette.keyBackground, 3.5).toInt()
+        val keyAccentText = ThemeContrastHelper.ensureReadableTextColor(palette.accent, palette.keyBackground).toInt()
+
+        backButton.setImageDrawable(ImeVectorIconDrawable(ImeVectorIcon.BACK_ARROW, backTint, dp(20)))
         backButton.background = roundedDrawable(palette.specialKeyBackground.toInt(), palette.keyBorder.toInt(), 8f)
 
+        searchToggleBtn.setImageDrawable(ImeVectorIconDrawable(ImeVectorIcon.ENTER_SEARCH, searchTint, dp(18)))
         searchToggleBtn.background = roundedDrawable(
             fillColor = if (searchMode) palette.accent.toInt() else palette.keyBackground.toInt(),
             strokeColor = if (searchMode) palette.accent.toInt() else palette.keyBorder.toInt(),
@@ -320,14 +325,14 @@ class EmojiPanelView(
             )
         }
 
-        searchQueryTv.setTextColor(if (searchQuery.isEmpty()) palette.secondaryText.toInt() else palette.primaryText.toInt())
+        searchQueryTv.setTextColor(if (searchQuery.isEmpty()) keySecondaryText else keyPrimaryText)
         searchQueryTv.background = roundedDrawable(palette.keyBackground.toInt(), palette.keyBorder.toInt(), 8f)
-        searchClearBtn.setTextColor(palette.primaryText.toInt())
+        searchClearBtn.setImageDrawable(ImeVectorIconDrawable(ImeVectorIcon.BACKSPACE, backTint, dp(18)))
         searchClearBtn.background = roundedDrawable(palette.specialKeyBackground.toInt(), palette.keyBorder.toInt(), 8f)
 
         for (i in 0 until quickTagRow.childCount) {
             val chip = quickTagRow.getChildAt(i) as? TextView ?: continue
-            chip.setTextColor(palette.accent.toInt())
+            chip.setTextColor(keyAccentText)
             chip.background = roundedDrawable(palette.keyBackground.toInt(), palette.keyBorder.toInt(), 12f)
         }
 
@@ -335,7 +340,7 @@ class EmojiPanelView(
             val row = miniKeysContainer.getChildAt(r) as? LinearLayout ?: continue
             for (c in 0 until row.childCount) {
                 val key = row.getChildAt(c) as? TextView ?: continue
-                key.setTextColor(palette.primaryText.toInt())
+                key.setTextColor(keyPrimaryText)
                 key.background = roundedDrawable(palette.keyBackground.toInt(), palette.keyBorder.toInt(), 6f)
             }
         }

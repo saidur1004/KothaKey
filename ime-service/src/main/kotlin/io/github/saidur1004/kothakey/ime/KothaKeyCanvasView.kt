@@ -97,6 +97,7 @@ class KothaKeyCanvasView(
         val action: ToolbarAction,
         val rect: RectF,
         val label: String,
+        val icon: ImeVectorIcon? = null,
         val active: Boolean = false,
         val disabled: Boolean = false,
     )
@@ -129,6 +130,7 @@ class KothaKeyCanvasView(
     private var toolbarBottomPx: Float = 0f
 
     // Reusable drawing primitives (zero allocation in onDraw)
+    private val iconPainter = ImeVectorIconPainter()
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val toolbarPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -338,8 +340,8 @@ class KothaKeyCanvasView(
         hintTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.secondaryText, keyBgOpaque, 3.2).toInt()
         stripTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.surfaceElevated).toInt()
         stripSubTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.secondaryText, palette.surfaceElevated, 3.5).toInt()
-        chipTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, chipSecondaryFillArgb).toInt()
-        chipAccentTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.accent, chipPrimaryFillArgb).toInt()
+        chipTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, chipSecondaryFillArgb, 5.0).toInt()
+        chipAccentTextPaint.color = ThemeContrastHelper.ensureReadableTextColor(palette.accent, chipPrimaryFillArgb, 5.0).toInt()
         accentDotPaint.color = accentInt
 
         popupController.applyPalette(palette)
@@ -599,18 +601,21 @@ class KothaKeyCanvasView(
             return
         }
         val items = listOf(
-            Triple(ToolbarAction.OPEN_TOOLS, "⊞", false),
-            Triple(ToolbarAction.OPEN_JUKTAKKHOR, "যুক্ত", false),
-            Triple(ToolbarAction.OPEN_EMOJI, "😊", false),
-            Triple(ToolbarAction.OPEN_CLIPBOARD, "📋", isIncognitoField),
-            Triple(
+            ToolbarButtonSlot(ToolbarAction.OPEN_TOOLS, RectF(), "", ImeVectorIcon.TOOLS_GRID, false, false),
+            ToolbarButtonSlot(ToolbarAction.OPEN_JUKTAKKHOR, RectF(), "যুক্ত", null, false, false),
+            ToolbarButtonSlot(ToolbarAction.OPEN_EMOJI, RectF(), "", ImeVectorIcon.EMOJI, false, false),
+            ToolbarButtonSlot(ToolbarAction.OPEN_CLIPBOARD, RectF(), "", ImeVectorIcon.CLIPBOARD, false, isIncognitoField),
+            ToolbarButtonSlot(
                 ToolbarAction.TOGGLE_DIGIT_MODE,
+                RectF(),
                 if (config.bengaliDigitsByDefault) "১২৩" else "123",
+                null,
+                config.bengaliDigitsByDefault,
                 false,
             ),
-            Triple(ToolbarAction.LAUNCH_VOICE, "🎤", isIncognitoField),
-            Triple(ToolbarAction.OPEN_HELP, "?", false),
-            Triple(ToolbarAction.OPEN_SETTINGS, "⚙", false),
+            ToolbarButtonSlot(ToolbarAction.LAUNCH_VOICE, RectF(), "", ImeVectorIcon.MIC, false, isIncognitoField),
+            ToolbarButtonSlot(ToolbarAction.OPEN_HELP, RectF(), "", ImeVectorIcon.HELP, false, false),
+            ToolbarButtonSlot(ToolbarAction.OPEN_SETTINGS, RectF(), "", ImeVectorIcon.SETTINGS, false, false),
         )
         val horizontalPad = 5f * density
         val gap = 3.5f * density
@@ -621,16 +626,10 @@ class KothaKeyCanvasView(
         val bottom = (toolbarBottomPx - verticalMargin).coerceAtLeast(top + 10f)
 
         var left = paddingLeft + horizontalPad
-        toolbarSlots = items.map { (action, label, disabled) ->
-            val rect = RectF(left, top, left + slotWidth, bottom)
+        toolbarSlots = items.map { slot ->
+            slot.rect.set(left, top, left + slotWidth, bottom)
             left += slotWidth + gap
-            ToolbarButtonSlot(
-                action = action,
-                rect = rect,
-                label = label,
-                active = action == ToolbarAction.TOGGLE_DIGIT_MODE && config.bengaliDigitsByDefault,
-                disabled = disabled,
-            )
+            slot
         }
     }
 
@@ -716,7 +715,17 @@ class KothaKeyCanvasView(
                 else -> keyFillPaint
             }
 
-            keyRectF.set(key.visualLeft, key.visualTop, key.visualRight, key.visualBottom)
+            if (pressed) {
+                val pressInset = 0.8f * density
+                keyRectF.set(
+                    key.visualLeft + pressInset,
+                    key.visualTop + pressInset,
+                    key.visualRight - pressInset,
+                    key.visualBottom - pressInset,
+                )
+            } else {
+                keyRectF.set(key.visualLeft, key.visualTop, key.visualRight, key.visualBottom)
+            }
             val effectiveRadius = if (config.keyShapeStyle == KeyShapeStyle.PILL) {
                 (keyRectF.height() * 0.45f).coerceAtMost(cornerRadiusPx)
             } else {
@@ -761,12 +770,23 @@ class KothaKeyCanvasView(
                 val offset = if (slot.selected) chipAccentBaselineOffset else chipBaselineOffset
                 canvas.drawRoundRect(slot.rect, radius, radius, fill)
                 canvas.drawRoundRect(slot.rect, radius, radius, border)
-                canvas.drawText(slot.label, slot.rect.centerX(), slot.rect.centerY() - offset, textPaint)
+                if (slot.locale == null) {
+                    iconPainter.draw(
+                        canvas = canvas,
+                        icon = ImeVectorIcon.CLOSE_X,
+                        cx = slot.rect.centerX(),
+                        cy = slot.rect.centerY(),
+                        sizePx = (slot.rect.height() * 0.56f).coerceIn(14f * density, 19f * density),
+                        color = textPaint.color,
+                    )
+                } else {
+                    canvas.drawText(slot.label, slot.rect.centerX(), slot.rect.centerY() - offset, textPaint)
+                }
             }
             return
         }
 
-        // 2. Suggestion / Utility / Voice Paste Chips + Always-Reachable Left ⊞ Tools Toggle
+        // 2. Suggestion / Utility / Voice Paste Chips + Always-Reachable Left > Tools Toggle
         if (!spacebarController.isScrubbing && chipSlots.isNotEmpty() && !isPasswordField) {
             val radius = 8f * density
             if (!stripToolsRect.isEmpty) {
@@ -777,7 +797,14 @@ class KothaKeyCanvasView(
                 }
                 canvas.drawRoundRect(stripToolsRect, radius, radius, toolsFill)
                 canvas.drawRoundRect(stripToolsRect, radius, radius, chipBorderPaint)
-                canvas.drawText(">", stripToolsRect.centerX(), stripToolsRect.centerY() - chipBaselineOffset, chipTextPaint)
+                iconPainter.draw(
+                    canvas = canvas,
+                    icon = ImeVectorIcon.TOOLS_CHEVRON,
+                    cx = stripToolsRect.centerX(),
+                    cy = stripToolsRect.centerY(),
+                    sizePx = (stripToolsRect.height() * 0.58f).coerceIn(15f * density, 20f * density),
+                    color = chipTextPaint.color,
+                )
             }
             for (i in chipSlots.indices) {
                 val slot = chipSlots[i]
@@ -803,9 +830,10 @@ class KothaKeyCanvasView(
             return
         }
 
-        // 3. Idle Quick Access Toolbar (⊞, যুক্ত, 😊, 📋, 123/১২৩, 🎤, ?, ⚙)
+        // 3. Idle Quick Access Toolbar (crisp vector icons + যুক্ত / 123-১২৩)
         if (isToolbarInteractive() && toolbarSlots.isNotEmpty()) {
             val radius = 8f * density
+            val iconSizePx = (toolbarSlots[0].rect.height() * 0.58f).coerceIn(16f * density, 21f * density)
             for (i in toolbarSlots.indices) {
                 val slot = toolbarSlots[i]
                 val fill = when {
@@ -816,15 +844,25 @@ class KothaKeyCanvasView(
                 val border = if (slot.active) chipAccentBorderPaint else chipBorderPaint
                 val textPaint = if (slot.active) chipAccentTextPaint else chipTextPaint
                 val offset = if (slot.active) chipAccentBaselineOffset else chipBaselineOffset
-                val savedAlpha = textPaint.alpha
-                if (slot.disabled) {
-                    textPaint.alpha = 110
-                }
+                val drawAlpha = if (slot.disabled) 105 else 255
                 canvas.drawRoundRect(slot.rect, radius, radius, fill)
                 canvas.drawRoundRect(slot.rect, radius, radius, border)
-                canvas.drawText(slot.label, slot.rect.centerX(), slot.rect.centerY() - offset, textPaint)
-                if (slot.disabled) {
-                    textPaint.alpha = savedAlpha
+                val vector = slot.icon
+                if (vector != null) {
+                    iconPainter.draw(
+                        canvas = canvas,
+                        icon = vector,
+                        cx = slot.rect.centerX(),
+                        cy = slot.rect.centerY(),
+                        sizePx = iconSizePx,
+                        color = textPaint.color,
+                        alpha = drawAlpha,
+                    )
+                } else {
+                    val savedAlpha = textPaint.alpha
+                    if (slot.disabled) textPaint.alpha = drawAlpha
+                    canvas.drawText(slot.label, slot.rect.centerX(), slot.rect.centerY() - offset, textPaint)
+                    if (slot.disabled) textPaint.alpha = savedAlpha
                 }
             }
             return
@@ -879,17 +917,67 @@ class KothaKeyCanvasView(
             }
             canvas.drawRoundRect(stripHideRect, radius, radius, hideFill)
             canvas.drawRoundRect(stripHideRect, radius, radius, chipBorderPaint)
-            canvas.drawText("⌄", stripHideRect.centerX(), stripHideRect.centerY() - chipBaselineOffset, chipTextPaint)
+            iconPainter.draw(
+                canvas = canvas,
+                icon = ImeVectorIcon.HIDE_KEYBOARD,
+                cx = stripHideRect.centerX(),
+                cy = stripHideRect.centerY(),
+                sizePx = (stripHideRect.height() * 0.58f).coerceIn(15f * density, 20f * density),
+                color = chipTextPaint.color,
+            )
         }
     }
 
     private fun drawKeyLabel(canvas: Canvas, key: ComputedKey, uppercase: Boolean) {
-        val label = when (key.spec.type) {
-            KeyType.SHIFT -> when (shiftStateMachine.state) {
-                ShiftState.CAPS_LOCK -> "⇪"
-                ShiftState.ONE_SHOT, ShiftState.HELD -> "⬆"
-                ShiftState.OFF -> "⇧"
+        val keyH = (key.visualBottom - key.visualTop)
+        val keyW = (key.visualRight - key.visualLeft)
+        val iconSize = (minOf(keyH, keyW) * 0.52f).coerceIn(17f * density, 24f * density)
+
+        when (key.spec.type) {
+            KeyType.SHIFT -> {
+                val shiftIcon = when (shiftStateMachine.state) {
+                    ShiftState.CAPS_LOCK -> ImeVectorIcon.CAPS_LOCK
+                    ShiftState.ONE_SHOT, ShiftState.HELD -> ImeVectorIcon.SHIFT_ON
+                    ShiftState.OFF -> ImeVectorIcon.SHIFT_OFF
+                }
+                val color = if (shiftStateMachine.state == ShiftState.CAPS_LOCK) {
+                    accentTextPaint.color
+                } else if (shiftStateMachine.state != ShiftState.OFF) {
+                    accentLabelTextPaint.color
+                } else {
+                    specialTextPaint.color
+                }
+                iconPainter.draw(canvas, shiftIcon, key.centerX, key.centerY, iconSize, color)
+                if (shiftStateMachine.state == ShiftState.ONE_SHOT || shiftStateMachine.state == ShiftState.HELD) {
+                    val dotY = key.visualBottom - (4.5f * density)
+                    canvas.drawCircle(key.centerX, dotY, 2.2f * density, accentDotPaint)
+                }
+                return
             }
+
+            KeyType.BACKSPACE -> {
+                iconPainter.draw(canvas, ImeVectorIcon.BACKSPACE, key.centerX, key.centerY, iconSize * 1.06f, specialTextPaint.color)
+                return
+            }
+
+            KeyType.ENTER -> {
+                val enterIcon = when (enterAction) {
+                    EnterActionType.SEARCH -> ImeVectorIcon.ENTER_SEARCH
+                    EnterActionType.SEND -> ImeVectorIcon.ENTER_SEND
+                    EnterActionType.DONE -> ImeVectorIcon.ENTER_DONE
+                    EnterActionType.NEXT -> ImeVectorIcon.ENTER_NEXT
+                    EnterActionType.PREVIOUS -> ImeVectorIcon.BACK_ARROW
+                    EnterActionType.GO -> ImeVectorIcon.ENTER_GO
+                    EnterActionType.NEWLINE -> ImeVectorIcon.ENTER_NEWLINE
+                }
+                iconPainter.draw(canvas, enterIcon, key.centerX, key.centerY, iconSize * 1.05f, accentTextPaint.color)
+                return
+            }
+
+            else -> Unit
+        }
+
+        val label = when (key.spec.type) {
             KeyType.SPACE -> if (spacebarController.isScrubbing) "◀  •  ▶" else key.spec.primaryLabel
             else -> key.spec.effectiveLabel(uppercase)
         }
@@ -897,14 +985,6 @@ class KothaKeyCanvasView(
         val textPaint: Paint
         val baselineOffset: Float
         when {
-            key.spec.type == KeyType.ENTER -> {
-                textPaint = accentTextPaint
-                baselineOffset = accentBaselineOffset
-            }
-            key.spec.type == KeyType.SHIFT && shiftStateMachine.state == ShiftState.CAPS_LOCK -> {
-                textPaint = accentTextPaint
-                baselineOffset = accentBaselineOffset
-            }
             key.spec.type == KeyType.LANGUAGE_SWITCH && inputMode == InputMode.BANGLA_PHONETIC -> {
                 textPaint = accentLabelTextPaint
                 baselineOffset = accentLabelBaselineOffset
@@ -926,13 +1006,6 @@ class KothaKeyCanvasView(
             val hx = key.visualRight - (4.5f * density)
             val hy = key.visualTop + (11f * density)
             canvas.drawText(hint, hx, hy, hintTextPaint)
-        }
-
-        if (key.spec.type == KeyType.SHIFT &&
-            (shiftStateMachine.state == ShiftState.ONE_SHOT || shiftStateMachine.state == ShiftState.HELD)
-        ) {
-            val dotY = key.visualBottom - (5f * density)
-            canvas.drawCircle(key.centerX, dotY, 2.2f * density, accentDotPaint)
         }
     }
 

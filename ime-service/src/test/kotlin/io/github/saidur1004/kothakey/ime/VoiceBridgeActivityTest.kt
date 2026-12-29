@@ -49,7 +49,10 @@ class VoiceBridgeActivityTest {
         val started = shadow.nextStartedActivityForResult
         assertNotNull("Expected RecognizerIntent to be launched", started)
         assertEquals(RecognizerIntent.ACTION_RECOGNIZE_SPEECH, started.intent.action)
+        assertEquals(RecognizerIntent.LANGUAGE_MODEL_FREE_FORM, started.intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL))
         assertEquals("bn-BD", started.intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
+        assertEquals("bn-BD", started.intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE))
+        assertEquals(false, started.intent.getBooleanExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true))
         assertEquals(VoiceBridgeActivity.REQ_VOICE, started.requestCode)
 
         // Simulate configuration recreation with savedInstanceState -> MUST NOT launch a second time
@@ -96,6 +99,94 @@ class VoiceBridgeActivityTest {
 
         shadow.receiveResult(started.intent, Activity.RESULT_CANCELED, null)
         assertTrue(activity.isFinishing)
+        val nowMs = SystemClock.uptimeMillis()
+        assertNull(PendingVoiceCommitStore.peekValid(nowMs))
+        val status = PendingVoiceCommitStore.consumeStatus(nowMs)
+        assertNotNull(status)
+        assertEquals(VoiceBridgeFailureReason.CANCELLED, status?.reason)
+    }
+
+    @Test
+    fun whitespaceResultAndSpeechErrors_stageCleanStatusWithoutBlankCommit() {
+        // 1. Whitespace-only RESULT_OK -> EMPTY_RESULT status, zero blank transcript
+        val launchIntent = Intent().apply {
+            putExtra(VoiceBridgeActivity.EXTRA_LOCALE, "bn-IN")
+            putExtra(VoiceBridgeActivity.EXTRA_TARGET_PACKAGE, "com.whatsapp")
+        }
+        val c1 = Robolectric.buildActivity(VoiceBridgeActivity::class.java, launchIntent).create()
+        val s1 = shadowOf(c1.get())
+        val started1 = s1.nextStartedActivityForResult
+        val blankData = Intent().apply {
+            putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("   "))
+        }
+        s1.receiveResult(started1.intent, Activity.RESULT_OK, blankData)
+        assertTrue(c1.get().isFinishing)
         assertNull(PendingVoiceCommitStore.peekValid(SystemClock.uptimeMillis()))
+        assertEquals(
+            VoiceBridgeFailureReason.EMPTY_RESULT,
+            PendingVoiceCommitStore.consumeStatus(SystemClock.uptimeMillis())?.reason,
+        )
+
+        // 2. Network / offline speech error -> NETWORK_OR_OFFLINE_ERROR
+        val c2 = Robolectric.buildActivity(VoiceBridgeActivity::class.java, launchIntent).create()
+        val s2 = shadowOf(c2.get())
+        s2.receiveResult(s2.nextStartedActivityForResult.intent, RecognizerIntent.RESULT_NETWORK_ERROR, null)
+        assertTrue(c2.get().isFinishing)
+        assertEquals(
+            VoiceBridgeFailureReason.NETWORK_OR_OFFLINE_ERROR,
+            PendingVoiceCommitStore.consumeStatus(SystemClock.uptimeMillis())?.reason,
+        )
+
+        // 3. No match -> NO_MATCH
+        val c3 = Robolectric.buildActivity(VoiceBridgeActivity::class.java, launchIntent).create()
+        val s3 = shadowOf(c3.get())
+        s3.receiveResult(s3.nextStartedActivityForResult.intent, RecognizerIntent.RESULT_NO_MATCH, null)
+        assertTrue(c3.get().isFinishing)
+        assertEquals(
+            VoiceBridgeFailureReason.NO_MATCH,
+            PendingVoiceCommitStore.consumeStatus(SystemClock.uptimeMillis())?.reason,
+        )
+    }
+
+    @Test
+    fun thirdPartyAppMismatchAndRecreatedField_fallBackToPasteChipAndNeverLeakToWrongApp() {
+        val launchIntent = Intent().apply {
+            putExtra(VoiceBridgeActivity.EXTRA_LOCALE, "bn-BD")
+            putExtra(VoiceBridgeActivity.EXTRA_TARGET_PACKAGE, "com.whatsapp")
+            putExtra(VoiceBridgeActivity.EXTRA_TARGET_FIELD_ID, 77)
+            putExtra(VoiceBridgeActivity.EXTRA_TARGET_INPUT_TYPE, 1)
+        }
+        val controller = Robolectric.buildActivity(VoiceBridgeActivity::class.java, launchIntent).create()
+        val shadow = shadowOf(controller.get())
+        val data = Intent().apply {
+            putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("কথা কি ভয়েস"))
+        }
+        shadow.receiveResult(shadow.nextStartedActivityForResult.intent, Activity.RESULT_OK, data)
+
+        val nowMs = SystemClock.uptimeMillis()
+        // Host recreated field with a different fieldId -> shows Paste chip instead of blind insert
+        assertEquals(
+            VoiceCommitResolution.ShowPasteChip("কথা কি ভয়েস"),
+            PendingVoiceCommitStore.resolveForField("com.whatsapp", fieldId = 88, inputType = 1, isSensitiveField = false, nowMs = nowMs),
+        )
+        // Switching to Messenger / Companion App -> still shows Paste chip, never blind auto-inserts
+        assertEquals(
+            VoiceCommitResolution.ShowPasteChip("কথা কি ভয়েস"),
+            PendingVoiceCommitStore.resolveForField("io.github.saidur1004.kothakey", fieldId = 77, inputType = 1, isSensitiveField = false, nowMs = nowMs),
+        )
+        // Explicit 1-tap paste chip consumes transcript cleanly
+        assertEquals("কথা কি ভয়েস", PendingVoiceCommitStore.consumePasteChip(nowMs))
+        assertNull(PendingVoiceCommitStore.peekValid(nowMs))
+    }
+
+    @Test
+    fun vectorIconPainter_drawsAll27IconsWithoutException() {
+        val bitmap = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val painter = ImeVectorIconPainter()
+        ImeVectorIcon.entries.forEach { icon ->
+            painter.draw(canvas, icon, cx = 32f, cy = 32f, sizePx = 28f, color = 0xFFFFFFFF.toInt())
+        }
+        bitmap.recycle()
     }
 }

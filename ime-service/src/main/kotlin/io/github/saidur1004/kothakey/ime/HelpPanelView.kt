@@ -7,6 +7,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -32,7 +33,7 @@ class HelpPanelView(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
-    private val backButton = TextView(context)
+    private val backButton = ImageView(context)
     private val titleView = TextView(context)
     private val bodyContainer = LinearLayout(context).apply {
         orientation = VERTICAL
@@ -62,11 +63,8 @@ class HelpPanelView(
     private fun buildHeader() {
         headerBar.setPadding(dp(6), dp(4), dp(6), dp(4))
         backButton.apply {
-            text = "←"
             contentDescription = "Back to keyboard"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(18f))
-            typeface = Typeface.DEFAULT_BOLD
+            scaleType = ImageView.ScaleType.CENTER
             setOnClickListener {
                 performTapFeedback()
                 onClose()
@@ -93,7 +91,7 @@ class HelpPanelView(
         val backText = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.specialKeyBackground).toInt()
 
         titleView.setTextColor(headerText)
-        backButton.setTextColor(backText)
+        backButton.setImageDrawable(ImeVectorIconDrawable(ImeVectorIcon.BACK_ARROW, backText, dp(20)))
         backButton.background = roundedDrawable(
             fillColor = palette.specialKeyBackground.toInt(),
             strokeColor = palette.keyBorder.toInt(),

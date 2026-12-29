@@ -8,12 +8,14 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
+import io.github.saidur1004.kothakey.core.design.ThemeContrastHelper
 
 /**
  * Lazy-initialized Personal Quick Snippets Vault panel (pure Android View, zero Compose).
@@ -36,7 +38,7 @@ class SnippetsPanelView(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
-    private val backButton = TextView(context)
+    private val backButton = ImageView(context)
     private val titleTv = TextView(context)
     private val manageBtn = TextView(context)
 
@@ -52,7 +54,7 @@ class SnippetsPanelView(
     init {
         orientation = VERTICAL
         buildHeader()
-        addView(headerBar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+        addView(headerBar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
         addView(scrollView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         applyPalette(palette)
         renderList()
@@ -61,11 +63,8 @@ class SnippetsPanelView(
     private fun buildHeader() {
         headerBar.setPadding(dp(6), dp(4), dp(8), dp(4))
         backButton.apply {
-            text = "←"
             contentDescription = "Back to keyboard"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(17f))
-            typeface = Typeface.DEFAULT_BOLD
+            scaleType = ImageView.ScaleType.CENTER
             setOnClickListener {
                 performTapFeedback()
                 onClose()
@@ -88,7 +87,7 @@ class SnippetsPanelView(
                 onOpenSnippetManager()
             }
         }
-        headerBar.addView(backButton, LayoutParams(dp(44), ViewGroup.LayoutParams.MATCH_PARENT))
+        headerBar.addView(backButton, LayoutParams(dp(46), ViewGroup.LayoutParams.MATCH_PARENT))
         headerBar.addView(titleTv, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         headerBar.addView(manageBtn, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)))
     }
@@ -104,10 +103,13 @@ class SnippetsPanelView(
         hapticEnabled = haptic
         setBackgroundColor(palette.keyboardBackground.toInt())
         headerBar.setBackgroundColor(palette.surfaceElevated.toInt())
-        backButton.setTextColor(palette.primaryText.toInt())
+        val backTint = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.specialKeyBackground).toInt()
+        val headerText = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.surfaceElevated).toInt()
+        val accentOnKey = ThemeContrastHelper.ensureReadableTextColor(palette.accent, palette.keyBackground).toInt()
+        backButton.setImageDrawable(ImeVectorIconDrawable(ImeVectorIcon.BACK_ARROW, backTint, dp(20)))
         backButton.background = roundedDrawable(palette.specialKeyBackground.toInt(), palette.keyBorder.toInt(), 8f)
-        titleTv.setTextColor(palette.primaryText.toInt())
-        manageBtn.setTextColor(palette.accent.toInt())
+        titleTv.setTextColor(headerText)
+        manageBtn.setTextColor(accentOnKey)
         manageBtn.background = roundedDrawable(palette.keyBackground.toInt(), palette.keyBorder.toInt(), 8f)
         renderList()
     }
@@ -139,18 +141,20 @@ class SnippetsPanelView(
                 }
             }
 
+            val labelColor = ThemeContrastHelper.ensureReadableTextColor(palette.accent, palette.keyBackground).toInt()
+            val bodyColor = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.keyBackground).toInt()
             val labelTv = TextView(context).apply {
                 text = if (snippet.isPinned) "📌 ${snippet.label}" else snippet.label
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(12f))
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(palette.accent.toInt())
+                setTextColor(labelColor)
             }
             val contentTv = TextView(context).apply {
                 text = snippet.content
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(13.5f))
-                setTextColor(palette.primaryText.toInt())
+                setTextColor(bodyColor)
                 setPadding(0, dp(3), 0, 0)
             }
             card.addView(labelTv)

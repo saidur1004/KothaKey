@@ -251,17 +251,38 @@ open class KothaKeyInputMethodService :
         host.updateSnippetsData(snippetRepository.currentSnippetsSnapshot)
         host.updateRecentEmojis(recentEmojiRepository.currentRecentSnapshot)
 
-        ViewCompat.setOnApplyWindowInsetsListener(host) { _, windowInsets ->
-            val insets = windowInsets.getInsets(
-                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            // Add comfortable +8dp bottom breathing room above system gesture/navigation bar
-            // so the bottom key row never crowds the Android IME dismiss arrow (v).
-            val extraBottomPx = (8f * resources.displayMetrics.density).toInt()
-            host.setInsetsPadding(insets.left, insets.right, insets.bottom + extraBottomPx)
+        ViewCompat.setOnApplyWindowInsetsListener(host) { v, windowInsets ->
+            applyHostWindowInsets(host, windowInsets)
             windowInsets
         }
+        host.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                ViewCompat.getRootWindowInsets(v)?.let { applyHostWindowInsets(host, it) }
+                ViewCompat.requestApplyInsets(v)
+            }
+
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
         return host
+    }
+
+    private fun applyHostWindowInsets(host: KothaKeyImeHostView, windowInsets: WindowInsetsCompat) {
+        val visible = windowInsets.getInsets(
+            WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
+        )
+        val ignoringVisNav = windowInsets.getInsetsIgnoringVisibility(
+            WindowInsetsCompat.Type.navigationBars()
+        )
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val density = resources.displayMetrics.density
+        val extraBottomPx = ((if (isLandscape) 8f else 10f) * density).toInt()
+        val minLandscapeImeBarPx = if (isLandscape && (visible.bottom > 0 || ignoringVisNav.bottom > 0)) {
+            (38f * density).toInt()
+        } else {
+            0
+        }
+        val bottomInset = maxOf(visible.bottom, ignoringVisNav.bottom, minLandscapeImeBarPx)
+        host.setInsetsPadding(visible.left, visible.right, bottomInset + extraBottomPx)
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
@@ -290,6 +311,10 @@ open class KothaKeyInputMethodService :
 
         val config = preferencesRepository.currentSnapshot
         applyConfig(config)
+        hostView?.let { h ->
+            ViewCompat.getRootWindowInsets(h)?.let { applyHostWindowInsets(h, it) }
+            ViewCompat.requestApplyInsets(h)
+        }
 
         activeInputMode = if (currentPolicy.forceEnglishAscii || currentPolicy.disableComposing) {
             InputMode.ENGLISH_QWERTY
@@ -336,7 +361,47 @@ open class KothaKeyInputMethodService :
                 nowMs = nowMs,
             )
         ) {
-            VoiceCommitResolution.None -> Unit
+            VoiceCommitResolution.None -> {
+                val status = PendingVoiceCommitStore.consumeStatus(nowMs)
+                if (status != null) {
+                    val isBn = status.locale.startsWith("bn", ignoreCase = true) ||
+                        activeInputMode == InputMode.BANGLA_PHONETIC
+                    val hint = when (status.reason) {
+                        VoiceBridgeFailureReason.NO_MATCH,
+                        VoiceBridgeFailureReason.EMPTY_RESULT -> if (isBn) {
+                            "ভয়েস ম্যাচ হয়নি — আবার চেষ্টা করুন"
+                        } else {
+                            "No speech recognized — try again"
+                        }
+                        VoiceBridgeFailureReason.NETWORK_OR_OFFLINE_ERROR -> if (isBn) {
+                            "অফলাইন ভয়েস প্যাক বা নেটওয়ার্ক প্রয়োজন"
+                        } else {
+                            "Offline voice pack or network needed in System Speech"
+                        }
+                        VoiceBridgeFailureReason.AUDIO_ERROR -> if (isBn) {
+                            "মাইক্রোফোন অডিও ত্রুটি — আবার চেষ্টা করুন"
+                        } else {
+                            "System speech audio error — try again"
+                        }
+                        VoiceBridgeFailureReason.TIMEOUT -> if (isBn) {
+                            "ভয়েস সেশন টাইমআউট হয়েছে"
+                        } else {
+                            "Voice session timed out"
+                        }
+                        VoiceBridgeFailureReason.UNAVAILABLE -> if (isBn) {
+                            "সিস্টেম ভয়েস সার্ভিস পাওয়া যায়নি"
+                        } else {
+                            "System speech service unavailable"
+                        }
+                        VoiceBridgeFailureReason.CANCELLED -> if (isBn) {
+                            "ভয়েস ইনপুট বাতিল"
+                        } else {
+                            "Voice input cancelled"
+                        }
+                    }
+                    showTemporaryStatusHint(hint)
+                }
+            }
             VoiceCommitResolution.BlockedSensitive -> {
                 showTemporaryStatusHint("Voice paste blocked in Password/Sensitive field")
             }
@@ -376,7 +441,11 @@ open class KothaKeyInputMethodService :
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        hostView?.applyConfig(preferencesRepository.currentSnapshot)
+        hostView?.let { h ->
+            h.applyConfig(preferencesRepository.currentSnapshot)
+            ViewCompat.getRootWindowInsets(h)?.let { applyHostWindowInsets(h, it) }
+            ViewCompat.requestApplyInsets(h)
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

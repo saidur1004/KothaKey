@@ -8,11 +8,13 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
 import android.widget.GridLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
+import io.github.saidur1004.kothakey.core.design.ThemeContrastHelper
 
 /**
  * Lazy-initialized Visual Juktakkhor & Kar-Fola Quick Drawer (pure Android View, zero Compose).
@@ -34,7 +36,7 @@ class JuktakkhorPanelView(
         gravity = Gravity.CENTER_VERTICAL
     }
     private val tabViews = mutableListOf<Pair<String, TextView>>()
-    private val backButton = TextView(context)
+    private val backButton = ImageView(context)
     private val gridLayout = GridLayout(context).apply {
         columnCount = 4
     }
@@ -51,7 +53,7 @@ class JuktakkhorPanelView(
         buildHeader()
         addView(
             headerBar,
-            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)),
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)),
         )
         addView(
             scrollView,
@@ -64,17 +66,14 @@ class JuktakkhorPanelView(
     private fun buildHeader() {
         headerBar.setPadding(dp(6), dp(4), dp(6), dp(4))
         backButton.apply {
-            text = "←"
             contentDescription = "Back to keyboard"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(17f))
-            typeface = Typeface.DEFAULT_BOLD
+            scaleType = ImageView.ScaleType.CENTER
             setOnClickListener {
                 performTapFeedback()
                 onClose()
             }
         }
-        headerBar.addView(backButton, LayoutParams(dp(44), ViewGroup.LayoutParams.MATCH_PARENT))
+        headerBar.addView(backButton, LayoutParams(dp(46), ViewGroup.LayoutParams.MATCH_PARENT))
 
         JuktakkhorCatalog.categories.forEach { category ->
             val tab = TextView(context).apply {
@@ -111,7 +110,11 @@ class JuktakkhorPanelView(
     }
 
     private fun updateHeaderStyles() {
-        backButton.setTextColor(palette.primaryText.toInt())
+        val backTint = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.specialKeyBackground).toInt()
+        val activeText = ThemeContrastHelper.ensureReadableTextColor(palette.onAccent, palette.accent).toInt()
+        val idleText = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.keyBackground).toInt()
+
+        backButton.setImageDrawable(ImeVectorIconDrawable(ImeVectorIcon.BACK_ARROW, backTint, dp(20)))
         backButton.background = roundedDrawable(
             fillColor = palette.specialKeyBackground.toInt(),
             strokeColor = palette.keyBorder.toInt(),
@@ -119,7 +122,7 @@ class JuktakkhorPanelView(
         )
         tabViews.forEach { (cat, view) ->
             val active = cat == selectedCategory
-            view.setTextColor(if (active) palette.onAccent.toInt() else palette.primaryText.toInt())
+            view.setTextColor(if (active) activeText else idleText)
             view.background = roundedDrawable(
                 fillColor = if (active) palette.accent.toInt() else palette.keyBackground.toInt(),
                 strokeColor = if (active) palette.accent.toInt() else palette.keyBorder.toInt(),

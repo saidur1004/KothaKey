@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.PopupWindow
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
+import io.github.saidur1004.kothakey.core.design.ThemeContrastHelper
 
 /**
  * Lightweight, non-focusable floating key-press preview bubble rendered via PopupWindow.
@@ -109,7 +110,10 @@ class KeyPopupPreviewController(context: Context) {
             palette = newPalette
             fillPaint.color = newPalette.surfaceElevated.toInt()
             borderPaint.color = newPalette.accent.toInt()
-            textPaint.color = newPalette.primaryText.toInt()
+            textPaint.color = ThemeContrastHelper.ensureReadableTextColor(
+                newPalette.primaryText,
+                newPalette.surfaceElevated,
+            ).toInt()
             invalidate()
         }
 

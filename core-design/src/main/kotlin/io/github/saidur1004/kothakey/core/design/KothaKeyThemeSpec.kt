@@ -54,23 +54,34 @@ data class KothaKeyColorPalette(
 
         var out = this
         if (customBgArgb != 0L) {
-            val isDarkBg = relativeLuminance(customBgArgb) < 0.38
+            val isDarkBg = ThemeContrastHelper.relativeLuminance(customBgArgb) < 0.35
+            val keyBg = shiftBrightness(customBgArgb, if (isDarkBg) 24 else 20)
             out = out.copy(
                 keyboardBackground = customBgArgb,
                 appBackground = customBgArgb,
-                surfaceElevated = shiftBrightness(customBgArgb, if (isDarkBg) 14 else -10),
+                surfaceElevated = shiftBrightness(customBgArgb, if (isDarkBg) 12 else -8),
                 appSurface = shiftBrightness(customBgArgb, if (isDarkBg) 12 else 8),
-                keyBackground = shiftBrightness(customBgArgb, if (isDarkBg) 26 else 22),
-                keyPressedBackground = shiftBrightness(customBgArgb, if (isDarkBg) 42 else -22),
-                specialKeyBackground = shiftBrightness(customBgArgb, if (isDarkBg) 16 else -16),
-                keyBorder = shiftBrightness(customBgArgb, if (isDarkBg) 38 else -30),
-                primaryText = if (isDarkBg) 0xFFF2F4F7 else 0xFF101828,
-                secondaryText = if (isDarkBg) 0xFF98A2B3 else 0xFF475467,
+                keyBackground = keyBg,
+                keyPressedBackground = shiftBrightness(customBgArgb, if (isDarkBg) 40 else -20),
+                specialKeyBackground = shiftBrightness(customBgArgb, if (isDarkBg) 15 else -15),
+                keyBorder = shiftBrightness(customBgArgb, if (isDarkBg) 34 else -28),
+                primaryText = ThemeContrastHelper.ensureReadableTextColor(
+                    if (isDarkBg) 0xFFF1F5F9L else 0xFF101828L,
+                    keyBg,
+                ),
+                secondaryText = ThemeContrastHelper.ensureReadableTextColor(
+                    if (isDarkBg) 0xFF94A3B8L else 0xFF475467L,
+                    keyBg,
+                    3.5,
+                ),
                 resolvedIsDark = isDarkBg,
             )
         }
         if (customAccentArgb != 0L) {
-            val onAccentColor = if (relativeLuminance(customAccentArgb) > 0.42) 0xFF06201E else 0xFFFFFFFF
+            val onAccentColor = ThemeContrastHelper.ensureReadableTextColor(
+                if (ThemeContrastHelper.relativeLuminance(customAccentArgb) > 0.35) 0xFF06201EL else 0xFFFFFFFFL,
+                customAccentArgb,
+            )
             out = out.copy(accent = customAccentArgb, onAccent = onAccentColor)
         }
         if (alphaInt < 255) {
@@ -103,93 +114,93 @@ data class KothaKeyColorPalette(
 object KothaKeyThemes {
     val Light = KothaKeyColorPalette(
         id = KothaKeyThemeId.LIGHT,
-        keyboardBackground = 0xFFE9EDF2,
-        surfaceElevated = 0xFFF5F7FA,
-        keyBackground = 0xFFFFFFFF,
-        keyPressedBackground = 0xFFDCE3EC,
-        specialKeyBackground = 0xFFD4DCE6,
-        keyBorder = 0xFFCFD8E3,
+        keyboardBackground = 0xFFEAF0F6,
+        surfaceElevated = 0xFFF4F7FB,
+        keyBackground = 0xFFFCFDFF,
+        keyPressedBackground = 0xFFD9E3F0,
+        specialKeyBackground = 0xFFDCE4EF,
+        keyBorder = 0xFFCFD8E6,
         primaryText = 0xFF101828,
         secondaryText = 0xFF475467,
-        accent = 0xFF0F766E,
+        accent = 0xFF2563EB,
         onAccent = 0xFFFFFFFF,
-        appBackground = 0xFFF7F9FB,
-        appSurface = 0xFFFFFFFF,
+        appBackground = 0xFFF7F9FC,
+        appSurface = 0xFFFCFDFF,
         resolvedIsDark = false,
     )
 
     val Dark = KothaKeyColorPalette(
         id = KothaKeyThemeId.DARK,
-        keyboardBackground = 0xFF14171D,
-        surfaceElevated = 0xFF1C2029,
-        keyBackground = 0xFF262B36,
-        keyPressedBackground = 0xFF343B4A,
-        specialKeyBackground = 0xFF1D222C,
-        keyBorder = 0xFF303746,
-        primaryText = 0xFFF2F4F7,
-        secondaryText = 0xFF98A2B3,
-        accent = 0xFF2DD4BF,
-        onAccent = 0xFF062825,
-        appBackground = 0xFF0F1116,
-        appSurface = 0xFF181C24,
+        keyboardBackground = 0xFF111827,
+        surfaceElevated = 0xFF182233,
+        keyBackground = 0xFF243044,
+        keyPressedBackground = 0xFF33435E,
+        specialKeyBackground = 0xFF1B2638,
+        keyBorder = 0xFF2E3D55,
+        primaryText = 0xFFF1F5F9,
+        secondaryText = 0xFF94A3B8,
+        accent = 0xFF60A5FA,
+        onAccent = 0xFF0A1628,
+        appBackground = 0xFF0F1624,
+        appSurface = 0xFF182233,
         resolvedIsDark = true,
     )
 
     val OledTrueBlack = KothaKeyColorPalette(
         id = KothaKeyThemeId.OLED_TRUE_BLACK,
         keyboardBackground = 0xFF000000,
-        surfaceElevated = 0xFF0A0A0A,
-        keyBackground = 0xFF141414,
-        keyPressedBackground = 0xFF262626,
-        specialKeyBackground = 0xFF0D0D0D,
-        keyBorder = 0xFF222222,
-        primaryText = 0xFFFAFAFA,
-        secondaryText = 0xFFA1A1AA,
-        accent = 0xFF22D3EE,
-        onAccent = 0xFF04242B,
+        surfaceElevated = 0xFF0B0F17,
+        keyBackground = 0xFF151B26,
+        keyPressedBackground = 0xFF242E40,
+        specialKeyBackground = 0xFF0F141D,
+        keyBorder = 0xFF232C3D,
+        primaryText = 0xFFF8FAFC,
+        secondaryText = 0xFF94A3B8,
+        accent = 0xFF38BDF8,
+        onAccent = 0xFF061E2E,
         appBackground = 0xFF000000,
-        appSurface = 0xFF0E0E10,
+        appSurface = 0xFF0E131D,
         resolvedIsDark = true,
     )
 
     val SoftSlate = KothaKeyColorPalette(
         id = KothaKeyThemeId.SOFT_SLATE,
-        keyboardBackground = 0xFF1E293B,
-        surfaceElevated = 0xFF253349,
-        keyBackground = 0xFF334155,
-        keyPressedBackground = 0xFF475569,
-        specialKeyBackground = 0xFF273449,
-        keyBorder = 0xFF3E4E66,
+        keyboardBackground = 0xFF1B2537,
+        surfaceElevated = 0xFF222F45,
+        keyBackground = 0xFF2F3F59,
+        keyPressedBackground = 0xFF415473,
+        specialKeyBackground = 0xFF25334A,
+        keyBorder = 0xFF3C4E6B,
         primaryText = 0xFFF1F5F9,
         secondaryText = 0xFFCBD5E1,
-        accent = 0xFF38BDF8,
-        onAccent = 0xFF082F49,
-        appBackground = 0xFF172030,
-        appSurface = 0xFF212D42,
+        accent = 0xFF60A5FA,
+        onAccent = 0xFF0A1628,
+        appBackground = 0xFF151E2E,
+        appSurface = 0xFF1F2B40,
         resolvedIsDark = true,
     )
 
     val HeritageMinimal = KothaKeyColorPalette(
         id = KothaKeyThemeId.HERITAGE_MINIMAL,
-        keyboardBackground = 0xFFF1ECE1,
-        surfaceElevated = 0xFFF7F3EA,
-        keyBackground = 0xFFFFFDF9,
+        keyboardBackground = 0xFFF2EDE3,
+        surfaceElevated = 0xFFF8F4EC,
+        keyBackground = 0xFFFFFDF8,
         keyPressedBackground = 0xFFE3DAC7,
-        specialKeyBackground = 0xFFE5DEC9,
-        keyBorder = 0xFFD9CFBA,
+        specialKeyBackground = 0xFFE6DFD0,
+        keyBorder = 0xFFD9CFBC,
         primaryText = 0xFF1F2421,
         secondaryText = 0xFF5A615B,
-        accent = 0xFF0A6B5C,
-        onAccent = 0xFFFFFDF9,
+        accent = 0xFF0F766E,
+        onAccent = 0xFFFFFFFF,
         appBackground = 0xFFF6F2E9,
-        appSurface = 0xFFFFFDF9,
+        appSurface = 0xFFFFFDF8,
         resolvedIsDark = false,
     )
 
     val MaterialYouFallback = Dark.copy(
         id = KothaKeyThemeId.MATERIAL_YOU,
-        accent = 0xFF80CBC4,
-        onAccent = 0xFF00201E,
+        accent = 0xFF60A5FA,
+        onAccent = 0xFF0A1628,
     )
 
     val all: List<KothaKeyColorPalette> = listOf(

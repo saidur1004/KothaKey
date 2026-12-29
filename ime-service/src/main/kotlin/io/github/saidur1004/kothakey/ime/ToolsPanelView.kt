@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
 import android.widget.GridLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -41,7 +42,8 @@ class ToolsPanelView(
 ) : LinearLayout(context) {
 
     private data class ToolTile(
-        val icon: String,
+        val icon: ImeVectorIcon?,
+        val textIcon: String? = null,
         val label: String,
         val accent: Boolean = false,
         val sensitiveLocked: Boolean = false,
@@ -58,7 +60,7 @@ class ToolsPanelView(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
-    private val backButton = TextView(context)
+    private val backButton = ImageView(context)
     private val titleView = TextView(context)
     private val hideHeaderButton = TextView(context)
     private val gridLayout = GridLayout(context).apply {
@@ -108,11 +110,8 @@ class ToolsPanelView(
     private fun buildHeader() {
         headerBar.setPadding(dp(6), dp(4), dp(6), dp(4))
         backButton.apply {
-            text = "←"
             contentDescription = "Back to keyboard"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(18f))
-            typeface = Typeface.DEFAULT_BOLD
+            scaleType = ImageView.ScaleType.CENTER
             setOnClickListener {
                 performTapFeedback()
                 onClose()
@@ -126,10 +125,11 @@ class ToolsPanelView(
             typeface = Typeface.DEFAULT_BOLD
         }
         hideHeaderButton.apply {
-            text = "⌄ Hide"
+            text = "Hide"
             contentDescription = "Hide keyboard"
             gravity = Gravity.CENTER
-            setPadding(dp(14), dp(4), dp(14), dp(4))
+            compoundDrawablePadding = dp(5)
+            setPadding(dp(12), dp(4), dp(14), dp(4))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(12.5f))
             typeface = Typeface.DEFAULT_BOLD
             setOnClickListener {
@@ -168,13 +168,19 @@ class ToolsPanelView(
 
         titleView.setTextColor(headerText)
         tipView.setTextColor(tipText)
-        backButton.setTextColor(backText)
+        backButton.setImageDrawable(ImeVectorIconDrawable(ImeVectorIcon.BACK_ARROW, backText, dp(20)))
         backButton.background = roundedDrawable(
             fillColor = palette.specialKeyBackground.toInt(),
             strokeColor = palette.keyBorder.toInt(),
             radiusDp = 8f,
         )
         hideHeaderButton.setTextColor(hideText)
+        hideHeaderButton.setCompoundDrawablesWithIntrinsicBounds(
+            ImeVectorIconDrawable(ImeVectorIcon.HIDE_KEYBOARD, hideText, dp(16)),
+            null,
+            null,
+            null,
+        )
         hideHeaderButton.background = roundedDrawable(
             fillColor = palette.keyBackground.toInt(),
             strokeColor = palette.keyBorder.toInt(),
@@ -189,28 +195,29 @@ class ToolsPanelView(
 
         val tiles = listOf(
             // Row 1: Direct Text Editing
-            ToolTile("⬚", "Select All", onClick = { onEditAction(QuickEditAction.SELECT_ALL) }),
-            ToolTile("✂", "Cut", onClick = { onEditAction(QuickEditAction.CUT) }),
-            ToolTile("⧉", "Copy", onClick = { onEditAction(QuickEditAction.COPY) }),
-            ToolTile("📋", "Paste", onClick = { onEditAction(QuickEditAction.PASTE) }),
-            ToolTile("↩", "Undo", onClick = { onEditAction(QuickEditAction.UNDO) }),
+            ToolTile(ImeVectorIcon.SELECT_ALL, label = "Select All", onClick = { onEditAction(QuickEditAction.SELECT_ALL) }),
+            ToolTile(ImeVectorIcon.CUT, label = "Cut", onClick = { onEditAction(QuickEditAction.CUT) }),
+            ToolTile(ImeVectorIcon.COPY, label = "Copy", onClick = { onEditAction(QuickEditAction.COPY) }),
+            ToolTile(ImeVectorIcon.PASTE, label = "Paste", onClick = { onEditAction(QuickEditAction.PASTE) }),
+            ToolTile(ImeVectorIcon.UNDO, label = "Undo", onClick = { onEditAction(QuickEditAction.UNDO) }),
             // Row 2: Rich Utility Drawers & Digit Toggle
-            ToolTile("🗂", "Clipboard", sensitiveLocked = isSensitiveField, onClick = onOpenClipboard),
-            ToolTile("😊", "Emoji", onClick = onOpenEmoji),
-            ToolTile("যুক্ত", "Conjuncts", onClick = onOpenJuktakkhor),
-            ToolTile("⚡", "Snippets", sensitiveLocked = isSensitiveField, onClick = onOpenSnippets),
+            ToolTile(ImeVectorIcon.CLIPBOARD, label = "Clipboard", sensitiveLocked = isSensitiveField, onClick = onOpenClipboard),
+            ToolTile(ImeVectorIcon.EMOJI, label = "Emoji", onClick = onOpenEmoji),
+            ToolTile(null, textIcon = "যুক্ত", label = "Conjuncts", onClick = onOpenJuktakkhor),
+            ToolTile(ImeVectorIcon.SNIPPETS, label = "Snippets", sensitiveLocked = isSensitiveField, onClick = onOpenSnippets),
             ToolTile(
-                if (bengaliDigitsEnabled) "১২৩" else "123",
-                "Digits",
+                null,
+                textIcon = if (bengaliDigitsEnabled) "১২৩" else "123",
+                label = "Digits",
                 accent = bengaliDigitsEnabled,
                 onClick = onToggleDigits,
             ),
             // Row 3: Voice, IME Switcher, Help, Settings & Hide
-            ToolTile("🎤", "Voice", sensitiveLocked = isSensitiveField, onClick = onLaunchVoice),
-            ToolTile("🌐", "Switch IME", accent = true, onClick = onSwitchIme),
-            ToolTile("?", "Help", onClick = onOpenHelp),
-            ToolTile("⚙", "Settings", onClick = onOpenSettings),
-            ToolTile("⌄", "Hide", accent = true, onClick = onHideKeyboard),
+            ToolTile(ImeVectorIcon.MIC, label = "Voice", sensitiveLocked = isSensitiveField, onClick = onLaunchVoice),
+            ToolTile(ImeVectorIcon.GLOBE, label = "Switch IME", accent = true, onClick = onSwitchIme),
+            ToolTile(ImeVectorIcon.HELP, label = "Help", onClick = onOpenHelp),
+            ToolTile(ImeVectorIcon.SETTINGS, label = "Settings", onClick = onOpenSettings),
+            ToolTile(ImeVectorIcon.HIDE_KEYBOARD, label = "Hide", accent = true, onClick = onHideKeyboard),
         )
 
         val margin = dp(3)
@@ -252,13 +259,22 @@ class ToolsPanelView(
                 }
             }
 
-            val iconTv = TextView(context).apply {
-                text = tile.icon
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(if (tile.icon.length > 2) 13.5f else 16.5f))
-                setTextColor(textColor)
-                typeface = Typeface.DEFAULT_BOLD
+            if (tile.icon != null) {
+                val iconIv = ImageView(context).apply {
+                    setImageDrawable(ImeVectorIconDrawable(tile.icon, textColor, dp(20)))
+                    scaleType = ImageView.ScaleType.CENTER
+                }
+                card.addView(iconIv, LayoutParams(dp(22), dp(22)))
+            } else {
+                val iconTv = TextView(context).apply {
+                    text = tile.textIcon.orEmpty()
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(13.5f))
+                    setTextColor(textColor)
+                    typeface = Typeface.DEFAULT_BOLD
+                }
+                card.addView(iconTv, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(22)))
             }
             val labelTv = TextView(context).apply {
                 text = tile.label
@@ -270,7 +286,6 @@ class ToolsPanelView(
                 setTextColor(textColor)
                 typeface = Typeface.DEFAULT_BOLD
             }
-            card.addView(iconTv)
             card.addView(labelTv)
 
             val params = GridLayout.LayoutParams().apply {

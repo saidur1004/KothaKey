@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -15,6 +16,7 @@ import io.github.saidur1004.kothakey.core.data.ClipboardPrivacyGuard
 import io.github.saidur1004.kothakey.core.data.db.ClipboardClipEntity
 import io.github.saidur1004.kothakey.core.design.KothaKeyColorPalette
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemes
+import io.github.saidur1004.kothakey.core.design.ThemeContrastHelper
 
 /**
  * Lazy-initialized OTP-Safe Ephemeral & Pinned Clipboard Manager panel.
@@ -41,7 +43,7 @@ class ClipboardPanelView(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
-    private val backButton = TextView(context)
+    private val backButton = ImageView(context)
     private val titleTv = TextView(context)
     private val clearAllBtn = TextView(context)
 
@@ -59,7 +61,7 @@ class ClipboardPanelView(
     init {
         orientation = VERTICAL
         buildHeader()
-        addView(headerBar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+        addView(headerBar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
         addView(scrollView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         applyPalette(palette)
         renderList()
@@ -68,11 +70,8 @@ class ClipboardPanelView(
     private fun buildHeader() {
         headerBar.setPadding(dp(6), dp(4), dp(8), dp(4))
         backButton.apply {
-            text = "←"
             contentDescription = "Back to keyboard"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(17f))
-            typeface = Typeface.DEFAULT_BOLD
+            scaleType = ImageView.ScaleType.CENTER
             setOnClickListener {
                 performTapFeedback()
                 armedClearAll = false
@@ -103,7 +102,7 @@ class ClipboardPanelView(
                 }
             }
         }
-        headerBar.addView(backButton, LayoutParams(dp(44), ViewGroup.LayoutParams.MATCH_PARENT))
+        headerBar.addView(backButton, LayoutParams(dp(46), ViewGroup.LayoutParams.MATCH_PARENT))
         headerBar.addView(titleTv, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         headerBar.addView(clearAllBtn, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)))
     }
@@ -121,10 +120,13 @@ class ClipboardPanelView(
         hapticEnabled = haptic
         setBackgroundColor(palette.keyboardBackground.toInt())
         headerBar.setBackgroundColor(palette.surfaceElevated.toInt())
-        backButton.setTextColor(palette.primaryText.toInt())
+        val backTint = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.specialKeyBackground).toInt()
+        val headerText = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.surfaceElevated).toInt()
+        val accentOnKey = ThemeContrastHelper.ensureReadableTextColor(palette.accent, palette.keyBackground).toInt()
+        backButton.setImageDrawable(ImeVectorIconDrawable(ImeVectorIcon.BACK_ARROW, backTint, dp(20)))
         backButton.background = roundedDrawable(palette.specialKeyBackground.toInt(), palette.keyBorder.toInt(), 8f)
-        titleTv.setTextColor(palette.primaryText.toInt())
-        clearAllBtn.setTextColor(palette.accent.toInt())
+        titleTv.setTextColor(headerText)
+        clearAllBtn.setTextColor(accentOnKey)
         clearAllBtn.background = roundedDrawable(palette.keyBackground.toInt(), palette.keyBorder.toInt(), 8f)
         renderList()
     }
@@ -165,11 +167,13 @@ class ClipboardPanelView(
                 if (clip.isPinned) append("📌 ")
                 append(clip.contentType)
             }
+            val badgeColor = ThemeContrastHelper.ensureReadableTextColor(palette.accent, palette.keyBackground).toInt()
+            val bodyColor = ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.keyBackground).toInt()
             val badgeTv = TextView(context).apply {
                 text = badgeText
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(10f))
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(palette.accent.toInt())
+                setTextColor(badgeColor)
             }
             topRow.addView(badgeTv, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -199,7 +203,7 @@ class ClipboardPanelView(
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(13.5f))
-                setTextColor(palette.primaryText.toInt())
+                setTextColor(bodyColor)
                 setPadding(0, dp(5), 0, 0)
             }
 
@@ -220,7 +224,7 @@ class ClipboardPanelView(
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(10.5f))
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(palette.primaryText.toInt())
+        setTextColor(ThemeContrastHelper.ensureReadableTextColor(palette.primaryText, palette.surfaceElevated).toInt())
         setPadding(dp(8), dp(2), dp(8), dp(2))
         background = roundedDrawable(palette.surfaceElevated.toInt(), palette.keyBorder.toInt(), 7f)
         setOnClickListener { onClick() }
@@ -230,7 +234,7 @@ class ClipboardPanelView(
         text = message
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(12.5f))
-        setTextColor(palette.secondaryText.toInt())
+        setTextColor(ThemeContrastHelper.ensureReadableTextColor(palette.secondaryText, palette.keyboardBackground, 3.5).toInt())
         setPadding(dp(16), dp(36), dp(16), dp(36))
     }
 
