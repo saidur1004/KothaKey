@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
+import io.github.saidur1004.kothakey.core.design.KeySoundTone
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -45,6 +46,9 @@ class KeyboardPreferencesRepository(
         val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
         val HAPTIC_DURATION_MS = intPreferencesKey("haptic_duration_ms")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
+        val KEY_SOUND_TONE = stringPreferencesKey("key_sound_tone")
+        val SHOW_EMOJI_KEY = booleanPreferencesKey("show_emoji_key")
+        val CONTINUOUS_VOICE_MODE = booleanPreferencesKey("continuous_voice_mode")
         val AUTO_CAPITALIZE = booleanPreferencesKey("auto_capitalize")
         val DOUBLE_SPACE_PUNCT = booleanPreferencesKey("double_space_punct")
         val CLIPBOARD_ENABLED = booleanPreferencesKey("clipboard_enabled")
@@ -119,6 +123,9 @@ class KeyboardPreferencesRepository(
             prefs[Keys.HAPTIC_ENABLED] = updated.hapticEnabled
             prefs[Keys.HAPTIC_DURATION_MS] = updated.hapticDurationMs
             prefs[Keys.SOUND_ENABLED] = updated.soundEnabled
+            prefs[Keys.KEY_SOUND_TONE] = updated.keySoundTone.storageKey
+            prefs[Keys.SHOW_EMOJI_KEY] = updated.showEmojiKey
+            prefs[Keys.CONTINUOUS_VOICE_MODE] = updated.continuousVoiceMode
             prefs[Keys.AUTO_CAPITALIZE] = updated.autoCapitalize
             prefs[Keys.DOUBLE_SPACE_PUNCT] = updated.doubleSpacePunctuation
             prefs[Keys.CLIPBOARD_ENABLED] = updated.clipboardHistoryEnabled
@@ -160,6 +167,9 @@ class KeyboardPreferencesRepository(
             hapticEnabled = this[Keys.HAPTIC_ENABLED] ?: true,
             hapticDurationMs = this[Keys.HAPTIC_DURATION_MS] ?: 18,
             soundEnabled = this[Keys.SOUND_ENABLED] ?: false,
+            keySoundTone = KeySoundTone.fromStorage(this[Keys.KEY_SOUND_TONE]),
+            showEmojiKey = this[Keys.SHOW_EMOJI_KEY] ?: true,
+            continuousVoiceMode = this[Keys.CONTINUOUS_VOICE_MODE] ?: true,
             autoCapitalize = this[Keys.AUTO_CAPITALIZE] ?: true,
             doubleSpacePunctuation = this[Keys.DOUBLE_SPACE_PUNCT] ?: true,
             clipboardHistoryEnabled = this[Keys.CLIPBOARD_ENABLED] ?: true,

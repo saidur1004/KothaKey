@@ -39,7 +39,7 @@ sealed interface VoiceCommitResolution {
 }
 
 object PendingVoiceCommitStore {
-    const val DEFAULT_TTL_MS: Long = 20_000L
+    const val DEFAULT_TTL_MS: Long = 60_000L
     const val STATUS_TTL_MS: Long = 8_000L
 
     @Volatile

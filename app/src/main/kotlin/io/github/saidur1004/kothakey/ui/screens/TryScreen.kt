@@ -1039,4 +1039,8 @@ private fun localizedThemeLabels(id: KothaKeyThemeId, copy: AppCopy): Pair<Strin
     KothaKeyThemeId.SOFT_SLATE -> copy.themeSlateName to copy.themeSlateSub
     KothaKeyThemeId.HERITAGE_MINIMAL -> copy.themeHeritageName to copy.themeHeritageSub
     KothaKeyThemeId.MATERIAL_YOU -> copy.themeMaterialYouName to copy.themeMaterialYouSub
+    KothaKeyThemeId.OCEAN_MIST -> copy.themeOceanName to copy.themeOceanSub
+    KothaKeyThemeId.MIDNIGHT_INDIGO -> copy.themeIndigoName to copy.themeIndigoSub
+    KothaKeyThemeId.FOREST_SAGE -> copy.themeForestName to copy.themeForestSub
+    KothaKeyThemeId.WARM_SAND -> copy.themeSandName to copy.themeSandSub
 }

@@ -14,6 +14,10 @@ enum class KothaKeyThemeId(val displayName: String, val subtitle: String, val is
     SOFT_SLATE("Soft Slate", "Calm cool-toned dusk palette", true),
     HERITAGE_MINIMAL("Heritage Minimal", "Warm paper with subtle river-teal accent", false),
     MATERIAL_YOU("Material You", "Dynamic wallpaper palette (Android 12+)", true),
+    OCEAN_MIST("Ocean Mist", "Airy coastal sky & calm teal", false),
+    MIDNIGHT_INDIGO("Midnight Indigo", "Deep serene twilight indigo", true),
+    FOREST_SAGE("Forest Sage", "Soothing dark botanical green", true),
+    WARM_SAND("Warm Sand", "Cream paper with terracotta warmth", false),
 }
 
 enum class KeyShapeStyle(val displayName: String, val cornerRadiusDp: Float) {
@@ -203,6 +207,74 @@ object KothaKeyThemes {
         onAccent = 0xFF0A1628,
     )
 
+    val OceanMist = KothaKeyColorPalette(
+        id = KothaKeyThemeId.OCEAN_MIST,
+        keyboardBackground = 0xFFE1F0F5,
+        surfaceElevated = 0xFFECF6F9,
+        keyBackground = 0xFFFAFDFF,
+        keyPressedBackground = 0xFFCBE4EC,
+        specialKeyBackground = 0xFFD0E6EE,
+        keyBorder = 0xFFBBD7E1,
+        primaryText = 0xFF0C2430,
+        secondaryText = 0xFF3E6170,
+        accent = 0xFF0369A1,
+        onAccent = 0xFFFFFFFF,
+        appBackground = 0xFFF0F8FB,
+        appSurface = 0xFFFAFDFF,
+        resolvedIsDark = false,
+    )
+
+    val MidnightIndigo = KothaKeyColorPalette(
+        id = KothaKeyThemeId.MIDNIGHT_INDIGO,
+        keyboardBackground = 0xFF141529,
+        surfaceElevated = 0xFF1C1E38,
+        keyBackground = 0xFF282B4D,
+        keyPressedBackground = 0xFF383C69,
+        specialKeyBackground = 0xFF1F223F,
+        keyBorder = 0xFF353963,
+        primaryText = 0xFFEEF2FF,
+        secondaryText = 0xFFA5B4FC,
+        accent = 0xFF818CF8,
+        onAccent = 0xFF11122B,
+        appBackground = 0xFF101124,
+        appSurface = 0xFF1B1D36,
+        resolvedIsDark = true,
+    )
+
+    val ForestSage = KothaKeyColorPalette(
+        id = KothaKeyThemeId.FOREST_SAGE,
+        keyboardBackground = 0xFF111F1A,
+        surfaceElevated = 0xFF182B24,
+        keyBackground = 0xFF223B31,
+        keyPressedBackground = 0xFF2F5244,
+        specialKeyBackground = 0xFF1B3028,
+        keyBorder = 0xFF2C4B3E,
+        primaryText = 0xFFECFDF5,
+        secondaryText = 0xFF86EFAC,
+        accent = 0xFF34D399,
+        onAccent = 0xFF052E20,
+        appBackground = 0xFF0D1915,
+        appSurface = 0xFF162822,
+        resolvedIsDark = true,
+    )
+
+    val WarmSand = KothaKeyColorPalette(
+        id = KothaKeyThemeId.WARM_SAND,
+        keyboardBackground = 0xFFF3E9DC,
+        surfaceElevated = 0xFFF9F2E8,
+        keyBackground = 0xFFFFFBF5,
+        keyPressedBackground = 0xFFE5D4BE,
+        specialKeyBackground = 0xFFE8DAC8,
+        keyBorder = 0xFFD9C5AC,
+        primaryText = 0xFF2B2118,
+        secondaryText = 0xFF6B533F,
+        accent = 0xFFC2410C,
+        onAccent = 0xFFFFFFFF,
+        appBackground = 0xFFF8F2EA,
+        appSurface = 0xFFFFFBF5,
+        resolvedIsDark = false,
+    )
+
     val all: List<KothaKeyColorPalette> = listOf(
         Light,
         Dark,
@@ -210,6 +282,10 @@ object KothaKeyThemes {
         SoftSlate,
         HeritageMinimal,
         MaterialYouFallback,
+        OceanMist,
+        MidnightIndigo,
+        ForestSage,
+        WarmSand,
     )
 
     val studioBackgroundSwatches: List<Pair<String, Long>> = listOf(

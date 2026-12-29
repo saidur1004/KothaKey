@@ -31,24 +31,26 @@ object ImeInsetsCalculator {
         val extraBottomPx = ((if (isLandscape) 4f else 4f) * density).toInt().coerceAtLeast(0)
 
         // Only apply ignoring-visibility nav height for the portion NOT already reserved below our window.
-        val effectiveInsetPx = if (safeVisible > 0) {
-            // System explicitly reports real overlap with the visible nav/cutout bar
+        val effectiveInsetPx = if (sdkInt >= 35 && isWindowMeasuredAtScreenBottom) {
+            // Android 15–17 edge-to-edge: visible.bottom can report just the gesture pill (24dp)
+            // or transiently drop to 0 while the system still draws the `v` & globe bar (~48dp).
+            val fullNavOrCutout = maxOf(safeVisible, safeIgnoring)
+            val unreservedNav = (fullNavOrCutout - safeReserved).coerceAtLeast(0)
+            val minImeBarFloor = if (fullNavOrCutout > 0) {
+                ((if (isLandscape) 38f else 46f) * density).toInt()
+            } else {
+                0
+            }
+            maxOf(unreservedNav, minImeBarFloor - safeReserved).coerceAtLeast(0)
+        } else if (safeVisible > 0) {
+            // Non-edge-to-edge / API 26–34: trust explicit visible overlap minus reserved space
             if (safeReserved > 0) {
                 (safeVisible - safeReserved).coerceAtLeast(0)
             } else {
                 safeVisible
             }
-        } else if (sdkInt >= 35 && isWindowMeasuredAtScreenBottom) {
-            // Android 15–16 edge-to-edge fallback ONLY when window truly overlaps the bottom edge
-            val unreservedNav = (safeIgnoring - safeReserved).coerceAtLeast(0)
-            val minLandscapeFloor = if (isLandscape && safeIgnoring > 0) {
-                (38f * density).toInt()
-            } else {
-                0
-            }
-            maxOf(unreservedNav, minLandscapeFloor - safeReserved).coerceAtLeast(0)
         } else {
-            // Non-edge-to-edge (Android 8–14, Samsung One UI, or window docked above system nav bar):
+            // Samsung One UI (Galaxy S20 5G, Android 13–14) or window docked above system nav bar:
             // 0 extra nav inset so we never double-pad above the system's own `v` bar!
             0
         }

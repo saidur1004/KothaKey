@@ -4,6 +4,7 @@ import io.github.saidur1004.kothakey.core.data.db.SnippetEntity
 import io.github.saidur1004.kothakey.core.data.db.UserWordEntity
 import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
+import io.github.saidur1004.kothakey.core.design.KeySoundTone
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,6 +64,9 @@ object LocalJsonBackupManager {
                     put("hapticEnabled", norm.hapticEnabled)
                     put("hapticDurationMs", norm.hapticDurationMs)
                     put("soundEnabled", norm.soundEnabled)
+                    put("keySoundTone", norm.keySoundTone.storageKey)
+                    put("showEmojiKey", norm.showEmojiKey)
+                    put("continuousVoiceMode", norm.continuousVoiceMode)
                     put("autoCapitalize", norm.autoCapitalize)
                     put("doubleSpacePunctuation", norm.doubleSpacePunctuation)
                     put("clipboardHistoryEnabled", norm.clipboardHistoryEnabled)
@@ -147,6 +151,9 @@ object LocalJsonBackupManager {
                 hapticEnabled = cfgObj.optBoolean("hapticEnabled", true),
                 hapticDurationMs = cfgObj.optInt("hapticDurationMs", 18),
                 soundEnabled = cfgObj.optBoolean("soundEnabled", false),
+                keySoundTone = KeySoundTone.fromStorage(cfgObj.optString("keySoundTone", KeySoundTone.DEFAULT_SOFT.storageKey)),
+                showEmojiKey = cfgObj.optBoolean("showEmojiKey", true),
+                continuousVoiceMode = cfgObj.optBoolean("continuousVoiceMode", true),
                 autoCapitalize = cfgObj.optBoolean("autoCapitalize", true),
                 doubleSpacePunctuation = cfgObj.optBoolean("doubleSpacePunctuation", true),
                 clipboardHistoryEnabled = cfgObj.optBoolean("clipboardHistoryEnabled", true),

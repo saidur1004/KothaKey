@@ -25,6 +25,7 @@ enum class KeyType {
     SWITCH_SYMBOLS_MORE,
     SWITCH_ALPHA,
     LANGUAGE_SWITCH,
+    EMOJI,
 }
 
 data class KeySpec(
@@ -52,7 +53,8 @@ data class KeySpec(
             type == KeyType.SWITCH_SYMBOLS ||
             type == KeyType.SWITCH_SYMBOLS_MORE ||
             type == KeyType.SWITCH_ALPHA ||
-            type == KeyType.LANGUAGE_SWITCH
+            type == KeyType.LANGUAGE_SWITCH ||
+            type == KeyType.EMOJI
 
     val supportsPopupPreview: Boolean
         get() = type == KeyType.CHARACTER
@@ -98,6 +100,7 @@ object KeyboardLayoutEngine {
         inputMode: InputMode = InputMode.ENGLISH_QWERTY,
         showBanglaKeyHints: Boolean = true,
         useBengaliDigits: Boolean = false,
+        showEmojiKey: Boolean = false,
     ): List<List<KeySpec>> {
         val isBangla = inputMode == InputMode.BANGLA_PHONETIC
         val numberRow = if (isBangla && useBengaliDigits) bengaliNumberRow else asciiNumberRow
@@ -151,14 +154,26 @@ object KeyboardLayoutEngine {
                         add(KeySpec(id = "key_backspace", primaryLabel = "⌫", weight = 1.5f, type = KeyType.BACKSPACE))
                     }
                 )
-                rows += listOf(
-                    KeySpec(id = "key_sym", primaryLabel = "?123", weight = 1.45f, type = KeyType.SWITCH_SYMBOLS),
-                    KeySpec(id = "char_comma", primaryLabel = ",", weight = 0.9f),
-                    KeySpec(id = "key_lang", primaryLabel = languageBadge, weight = 1.05f, type = KeyType.LANGUAGE_SWITCH),
-                    KeySpec(id = "key_space", primaryLabel = spaceLabel, weight = 4.05f, type = KeyType.SPACE),
-                    KeySpec(id = "char_period", primaryLabel = bottomRightPunct, weight = 0.9f),
-                    KeySpec(id = "key_enter", primaryLabel = enterAction.displayLabel, weight = 1.65f, type = KeyType.ENTER),
-                )
+                rows += if (showEmojiKey) {
+                    listOf(
+                        KeySpec(id = "key_sym", primaryLabel = "?123", weight = 1.28f, type = KeyType.SWITCH_SYMBOLS),
+                        KeySpec(id = "char_comma", primaryLabel = ",", weight = 0.80f),
+                        KeySpec(id = "key_lang", primaryLabel = languageBadge, weight = 0.94f, type = KeyType.LANGUAGE_SWITCH),
+                        KeySpec(id = "key_space", primaryLabel = spaceLabel, weight = 3.58f, type = KeyType.SPACE),
+                        KeySpec(id = "char_period", primaryLabel = bottomRightPunct, weight = 0.78f),
+                        KeySpec(id = "key_emoji", primaryLabel = "☺", weight = 0.97f, type = KeyType.EMOJI),
+                        KeySpec(id = "key_enter", primaryLabel = enterAction.displayLabel, weight = 1.65f, type = KeyType.ENTER),
+                    )
+                } else {
+                    listOf(
+                        KeySpec(id = "key_sym", primaryLabel = "?123", weight = 1.45f, type = KeyType.SWITCH_SYMBOLS),
+                        KeySpec(id = "char_comma", primaryLabel = ",", weight = 0.9f),
+                        KeySpec(id = "key_lang", primaryLabel = languageBadge, weight = 1.05f, type = KeyType.LANGUAGE_SWITCH),
+                        KeySpec(id = "key_space", primaryLabel = spaceLabel, weight = 4.05f, type = KeyType.SPACE),
+                        KeySpec(id = "char_period", primaryLabel = bottomRightPunct, weight = 0.9f),
+                        KeySpec(id = "key_enter", primaryLabel = enterAction.displayLabel, weight = 1.65f, type = KeyType.ENTER),
+                    )
+                }
             }
 
             KeyboardPage.SYMBOLS_PRIMARY -> {

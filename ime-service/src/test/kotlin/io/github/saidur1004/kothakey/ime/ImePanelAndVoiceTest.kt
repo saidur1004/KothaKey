@@ -93,7 +93,7 @@ class ImePanelAndVoiceTest {
         assertEquals(VoiceCommitResolution.AutoInsert("আসসালামু আলাইকুম"), exact)
         assertNull(PendingVoiceCommitStore.peekValid(4_100L))
 
-        // TTL expiry (20s)
+        // TTL expiry (60s)
         PendingVoiceCommitStore.stage(
             PendingVoiceCommit(
                 targetPackageName = "com.example.chat",
@@ -105,7 +105,7 @@ class ImePanelAndVoiceTest {
         )
         assertEquals(
             VoiceCommitResolution.None,
-            PendingVoiceCommitStore.resolveForField("com.example.chat", 101, 1, false, nowMs = 31_000L),
+            PendingVoiceCommitStore.resolveForField("com.example.chat", 101, 1, false, nowMs = 71_000L),
         )
     }
 }

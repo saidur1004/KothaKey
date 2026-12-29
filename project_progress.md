@@ -177,6 +177,31 @@
 
 ---
 
+## `v0.5.0-rc.4` (`versionCode = 12`) — Long-Form Voice Dictation, Space Switcher, Emoji Corner Key, 10 Themes, Shape Switch Fix, Clipboard Sync & Relaxing Key Sound Tones (2026-12-30)
+
+- **Upgrades (Zero regressions to existing features):**
+  1. **Long-Form Continuous Bangla & English Voice Typing (Zero `RECORD_AUDIO` / `INTERNET`):**
+     - `VoiceBridgeActivity.kt`: 6s complete silence / 4.5s possible silence / 30s min listening / 3-min watchdog, `EXTRA_MAX_RESULTS=5` selecting the longest complete non-blank match, removed `noHistory="true"` (keeping `excludeFromRecents="true"`, `taskAffinity=""`, `exported="false"`), and built a sleek pure-View **Continuous Dictation Dock** (`বাংলা (BD)` / `বাংলা (IN)` / `English` mid-paragraph switch, scrollable full transcript + word count, `Undo`, `+ Speak More`, `✓ Insert All`, recoverable error safety).
+     - `PendingVoiceCommitStore.DEFAULT_TTL_MS` increased `20s → 60s`; added `continuousVoiceMode` preference (default `true`) with toggle in `TypingScreen`.
+  2. **Spacebar Long-Press Switcher & Corner Emoji Key:**
+     - `KothaKeyCanvasView.kt`: `420ms` long-press, forgiving `16dp` dead-zone before cursor scrubbing, subtle miniature `GLOBE` icon next to compact `বাংলা`/`English` label, `view.post { showInputMethodPicker() }`.
+     - Added optional `showEmojiKey` toggle (default `true`) placing crisp vector `☺` right beside Enter (`[?123] [,] [বাং] [🌐 বাংলা] [।] [☺] [Enter]`).
+  3. **10 Total Themes + Key Shape Switch Fix:**
+     - Kept all 6 existing themes unchanged and added 4 WCAG AA+ (`>= 4.5:1`) themes: `Ocean Mist` (`#0369A1` accent), `Midnight Indigo`, `Forest Sage`, `Warm Sand`.
+     - Fixed `TypingScreen` key shape switching so selecting `Rounded`/`Pill`/`Classic` from `Borderless` automatically restores `showKeyBorders = true` and clears `customCornerRadiusDp = -1f`; fixed `Pill` capsule corner radius rendering across IME & live preview.
+  4. **Clipboard Accuracy & Auto-Sync:**
+     - Syncs current system `primaryClip` on `onStartInputView()` and `OPEN_CLIPBOARD` (strictly honoring `EXTRA_IS_SENSITIVE`, OTP heuristic, & Direct Boot), and expanded display preview to 3 lines (exact full clip pasted on tap).
+  5. **Relaxing Synthesized Key Sound Tones (Zero Asset Bloat):**
+     - Kept beloved `Classic Soft` (`DEFAULT_SOFT`) verbatim and added 5 pure-PCM synthesized tones (`Water Drop`, `Soft Thock`, `Kalimba`, `Bamboo`, `Silk Velvet`) with live tap preview in `TypingScreen` and distinct pitch variation for Space/Backspace/Enter.
+- **Verification Summary:**
+  - `.\gradlew.bat testDebugUnitTest test lint assembleDebug assembleRelease assembleBenchmark bundleRelease --no-daemon`: **`148 / 148` tests PASS**, **`0` lint errors**.
+  - **Windows Defender (`MpCmdRun.exe`):** `app-benchmark.apk`, `app-debug.apk`, `app-release-unsigned.apk`, `app-release.aab` — **no threats (`EXIT=0`)**.
+  - **16 KB `zipalign`, Privacy, KMP, `aapt2`:** **ALL PASS** (`0` unauthorized permissions, `0` KMP violations, `0` Compose in `:ime-service`/`:core-design`, `labelRes → "KothaKey"` + compiled `method.xml` subtypes verified).
+  - **Final Artifacts:** `app-debug.apk` (`13.16 MB`), `app-release-unsigned.apk` (`1.97 MB`), `app-benchmark.apk` (`1.98 MB`), `app-release.aab` (`4.49 MB`).
+  - **Live AVD (`KothaKey_Lite_16K`, Android 17):** Visually verified `[?123 , বাং 🌐 বাংলা । ☺ Send]` flush above `v`/globe, Emoji panel open cleanly, 6 sound tone chips, 10 themes carousel, and live preview (`0` crashes).
+
+---
+
 ## `v0.5.0-rc.3` (`versionCode = 11`) — Pixel IME Visibility, Samsung S20 Insets, Bangla `ছ`/`করছি`/`করতেছি`, & Easy Copy/Paste/Arrows (2026-12-30)
 
 - **Fixes & Improvements (Zero regressions to existing features):**

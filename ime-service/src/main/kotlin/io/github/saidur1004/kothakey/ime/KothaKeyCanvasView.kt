@@ -71,7 +71,7 @@ class KothaKeyCanvasView(
     private val popupController = KeyPopupPreviewController(context)
     private val shiftStateMachine = ShiftStateMachine()
     private val spacebarController = SpacebarCursorController(
-        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(10f * density),
+        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f * density),
         stepDistancePx = 14f * density,
     )
 
@@ -290,7 +290,8 @@ class KothaKeyCanvasView(
 
     fun applyConfig(newConfig: KeyboardConfig) {
         val heightChanged = config.heightScale != newConfig.heightScale ||
-            config.showNumberRow != newConfig.showNumberRow
+            config.showNumberRow != newConfig.showNumberRow ||
+            config.showEmojiKey != newConfig.showEmojiKey
         val typoChanged = config.banglaFontScaleBalance != newConfig.banglaFontScaleBalance
         config = newConfig.normalized()
         palette = DynamicThemeResolver.resolve(
@@ -457,8 +458,13 @@ class KothaKeyCanvasView(
         invalidate()
     }
 
+    fun releaseAudio() {
+        feedbackController.release()
+    }
+
     override fun onDetachedFromWindow() {
         cancelAllActiveInput()
+        feedbackController.release()
         super.onDetachedFromWindow()
     }
 
@@ -513,6 +519,7 @@ class KothaKeyCanvasView(
             inputMode = inputMode,
             showBanglaKeyHints = config.showBanglaKeyHints,
             useBengaliDigits = config.bengaliDigitsByDefault,
+            showEmojiKey = config.showEmojiKey,
         )
 
         computedKeys = KeyboardLayoutEngine.computeKeyRects(
@@ -726,10 +733,12 @@ class KothaKeyCanvasView(
             } else {
                 keyRectF.set(key.visualLeft, key.visualTop, key.visualRight, key.visualBottom)
             }
-            val effectiveRadius = if (config.keyShapeStyle == KeyShapeStyle.PILL) {
-                (keyRectF.height() * 0.45f).coerceAtMost(cornerRadiusPx)
-            } else {
-                cornerRadiusPx
+            val effectiveRadius = when {
+                config.customCornerRadiusDp >= 0f -> cornerRadiusPx
+                config.keyShapeStyle == KeyShapeStyle.PILL -> minOf(keyRectF.height(), keyRectF.width()) * 0.48f
+                config.keyShapeStyle == KeyShapeStyle.CLASSIC -> 4f * density
+                config.keyShapeStyle == KeyShapeStyle.ROUNDED -> 8.5f * density
+                else -> 6f * density
             }
 
             if (drawShadow && !pressed) {
@@ -974,7 +983,42 @@ class KothaKeyCanvasView(
                 return
             }
 
+            KeyType.EMOJI -> {
+                iconPainter.draw(canvas, ImeVectorIcon.EMOJI, key.centerX, key.centerY, iconSize * 0.98f, specialTextPaint.color)
+                return
+            }
+
             else -> Unit
+        }
+
+        if (key.spec.type == KeyType.SPACE && !spacebarController.isScrubbing) {
+            val spaceDisplay = if (config.showEmojiKey && key.spec.primaryLabel.length > 10) {
+                "বাংলা"
+            } else {
+                key.spec.primaryLabel
+            }
+            val textW = specialTextPaint.measureText(spaceDisplay)
+            val globeSize = (iconSize * 0.68f).coerceIn(12f * density, 15.5f * density)
+            val totalW = globeSize + (5f * density) + textW
+            if (keyW > totalW + (10f * density)) {
+                val startX = key.centerX - totalW * 0.5f
+                iconPainter.draw(
+                    canvas = canvas,
+                    icon = ImeVectorIcon.GLOBE,
+                    cx = startX + globeSize * 0.5f,
+                    cy = key.centerY,
+                    sizePx = globeSize,
+                    color = specialTextPaint.color,
+                    alpha = 180,
+                )
+                canvas.drawText(
+                    spaceDisplay,
+                    startX + globeSize + (5f * density) + textW * 0.5f,
+                    key.centerY - specialBaselineOffset,
+                    specialTextPaint,
+                )
+                return
+            }
         }
 
         val label = when (key.spec.type) {
@@ -1146,7 +1190,7 @@ class KothaKeyCanvasView(
                 spaceLongPressTriggered = false
                 spacebarController.onDown(x)
                 mainHandler.removeCallbacks(spaceLongPressRunnable)
-                mainHandler.postDelayed(spaceLongPressRunnable, 520L)
+                mainHandler.postDelayed(spaceLongPressRunnable, 420L)
             }
             KeyType.CHARACTER -> {
                 if (hitKey.spec.supportsPopupPreview) {
@@ -1315,6 +1359,9 @@ class KothaKeyCanvasView(
             }
             KeyType.LANGUAGE_SWITCH -> {
                 listener.onLanguageToggleRequested()
+            }
+            KeyType.EMOJI -> {
+                listener.onToolbarAction(ToolbarAction.OPEN_EMOJI)
             }
             KeyType.SHIFT, KeyType.BACKSPACE, KeyType.SPACE -> Unit
         }

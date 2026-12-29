@@ -53,6 +53,11 @@ class VoiceBridgeActivityTest {
         assertEquals("bn-BD", started.intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
         assertEquals("bn-BD", started.intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE))
         assertEquals(false, started.intent.getBooleanExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true))
+        assertEquals(5, started.intent.getIntExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1))
+        assertEquals(
+            VoiceBridgeActivity.COMPLETE_SILENCE_MS,
+            started.intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 0L),
+        )
         assertEquals(VoiceBridgeActivity.REQ_VOICE, started.requestCode)
 
         // Simulate configuration recreation with savedInstanceState -> MUST NOT launch a second time

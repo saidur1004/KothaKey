@@ -55,6 +55,8 @@ object VoiceInputHelper {
         service: InputMethodService,
         locale: String,
         editorInfo: EditorInfo?,
+        continuousMode: Boolean = true,
+        isDarkTheme: Boolean = true,
     ): VoiceLaunchResult {
         val safeLocale = locale.takeIf { it.isNotBlank() } ?: "bn-BD"
 
@@ -66,6 +68,8 @@ object VoiceInputHelper {
                 putExtra(VoiceBridgeActivity.EXTRA_TARGET_PACKAGE, editorInfo?.packageName)
                 putExtra(VoiceBridgeActivity.EXTRA_TARGET_FIELD_ID, editorInfo?.fieldId ?: 0)
                 putExtra(VoiceBridgeActivity.EXTRA_TARGET_INPUT_TYPE, editorInfo?.inputType ?: 0)
+                putExtra(VoiceBridgeActivity.EXTRA_CONTINUOUS_MODE, continuousMode)
+                putExtra(VoiceBridgeActivity.EXTRA_DARK_THEME, isDarkTheme)
             }
             val started = runCatching { service.startActivity(bridgeIntent) }.isSuccess
             if (started) {

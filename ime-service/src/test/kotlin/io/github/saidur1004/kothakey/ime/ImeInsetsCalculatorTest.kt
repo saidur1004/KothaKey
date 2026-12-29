@@ -48,7 +48,9 @@ class ImeInsetsCalculatorTest {
             reservedBelowWindowPx = 0,
             isWindowMeasuredAtScreenBottom = true,
         )
-        assertEquals(63 + (4f * 2.625f).toInt(), bottomPad)
+        // Must clear the full ~46dp system IME `v` + globe bar (120px) + 4dp margin (10px) = 130px
+        val expectedFloor = (46f * 2.625f).toInt() + (4f * 2.625f).toInt()
+        assertEquals(expectedFloor, bottomPad)
     }
 
     @Test

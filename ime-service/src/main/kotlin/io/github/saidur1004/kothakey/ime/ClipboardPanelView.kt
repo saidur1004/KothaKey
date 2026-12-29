@@ -200,7 +200,7 @@ class ClipboardPanelView(
 
             val textTv = TextView(context).apply {
                 text = clip.text
-                maxLines = 2
+                maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(13.5f))
                 setTextColor(bodyColor)

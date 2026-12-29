@@ -2,6 +2,7 @@ package io.github.saidur1004.kothakey.core.data
 
 import io.github.saidur1004.kothakey.core.design.AppThemeMode
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
+import io.github.saidur1004.kothakey.core.design.KeySoundTone
 import io.github.saidur1004.kothakey.core.design.KothaKeyThemeId
 
 /**
@@ -17,6 +18,9 @@ data class KeyboardConfig(
     val hapticEnabled: Boolean = true,
     val hapticDurationMs: Int = 18,
     val soundEnabled: Boolean = false,
+    val keySoundTone: KeySoundTone = KeySoundTone.DEFAULT_SOFT,
+    val showEmojiKey: Boolean = true,
+    val continuousVoiceMode: Boolean = true,
     val autoCapitalize: Boolean = true,
     val doubleSpacePunctuation: Boolean = true,
     val clipboardHistoryEnabled: Boolean = true,

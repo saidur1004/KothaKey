@@ -400,7 +400,13 @@ private fun LiveKeyboardPreviewCard(
     keyboardPalette: KothaKeyColorPalette,
 ) {
     val appColors = LocalKothaKeyAppColors.current
-    val cornerRadiusDp = config.effectiveCornerRadiusDp().coerceIn(0f, 18f)
+    val cornerRadiusDp = when {
+        config.customCornerRadiusDp >= 0f -> config.customCornerRadiusDp.coerceIn(0f, 18f)
+        config.keyShapeStyle == KeyShapeStyle.PILL -> 18f
+        config.keyShapeStyle == KeyShapeStyle.CLASSIC -> 4f
+        config.keyShapeStyle == KeyShapeStyle.ROUNDED -> 8.5f
+        else -> 6f
+    }
     val previewGapDp = (config.keyGapDp * 0.65f).coerceIn(2f, 6f)
     val showBorders = config.showKeyBorders && config.keyShapeStyle != KeyShapeStyle.BORDERLESS
     val bnScale = config.banglaFontScaleBalance.coerceIn(0.85f, 1.25f)
@@ -928,4 +934,8 @@ private fun studioThemeLabels(id: KothaKeyThemeId, copy: AppCopy): Pair<String, 
     KothaKeyThemeId.SOFT_SLATE -> copy.themeSlateName to copy.themeSlateSub
     KothaKeyThemeId.HERITAGE_MINIMAL -> copy.themeHeritageName to copy.themeHeritageSub
     KothaKeyThemeId.MATERIAL_YOU -> copy.themeMaterialYouName to copy.themeMaterialYouSub
+    KothaKeyThemeId.OCEAN_MIST -> copy.themeOceanName to copy.themeOceanSub
+    KothaKeyThemeId.MIDNIGHT_INDIGO -> copy.themeIndigoName to copy.themeIndigoSub
+    KothaKeyThemeId.FOREST_SAGE -> copy.themeForestName to copy.themeForestSub
+    KothaKeyThemeId.WARM_SAND -> copy.themeSandName to copy.themeSandSub
 }

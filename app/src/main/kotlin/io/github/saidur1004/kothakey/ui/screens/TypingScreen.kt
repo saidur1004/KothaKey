@@ -19,9 +19,12 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import io.github.saidur1004.kothakey.AppCopy
 import io.github.saidur1004.kothakey.core.data.KeyboardConfig
 import io.github.saidur1004.kothakey.core.design.KeyShapeStyle
+import io.github.saidur1004.kothakey.core.design.KeySoundTone
+import io.github.saidur1004.kothakey.ime.KeyType
+import io.github.saidur1004.kothakey.ime.KeyboardFeedbackController
 import io.github.saidur1004.kothakey.ui.components.KothaKeyDigitFormatter
 import io.github.saidur1004.kothakey.ui.components.KothaKeySectionCard
 import io.github.saidur1004.kothakey.ui.components.KothaKeySettingSwitchRow
@@ -178,6 +184,14 @@ private fun TypingAndInputCard(
             modifier = Modifier.testTag("typing_switch_auto_caps"),
             onCheckedChange = { v -> onUpdateConfig { it.copy(autoCapitalize = v) } },
         )
+        HorizontalDivider(color = colors.borderHairline, thickness = 1.dp)
+        KothaKeySettingSwitchRow(
+            title = copy.ctrlEmojiKeyTitle,
+            subtitle = copy.ctrlEmojiKeyDesc,
+            checked = config.showEmojiKey,
+            modifier = Modifier.testTag("typing_switch_emoji_key"),
+            onCheckedChange = { v -> onUpdateConfig { it.copy(showEmojiKey = v) } },
+        )
     }
 }
 
@@ -188,6 +202,12 @@ private fun FeedbackAndSoundsCard(
     onUpdateConfig: ((KeyboardConfig) -> KeyboardConfig) -> Unit,
 ) {
     val colors = LocalKothaKeyAppColors.current
+    val context = LocalContext.current
+    val previewController = remember(context) { KeyboardFeedbackController(context) }
+    DisposableEffect(previewController) {
+        onDispose { previewController.release() }
+    }
+
     KothaKeySectionCard(
         title = copy.typingSectionFeedback,
         modifier = Modifier.testTag("typing_card_feedback"),
@@ -206,6 +226,19 @@ private fun FeedbackAndSoundsCard(
             checked = config.soundEnabled,
             modifier = Modifier.testTag("typing_switch_sound"),
             onCheckedChange = { v -> onUpdateConfig { it.copy(soundEnabled = v) } },
+        )
+        HorizontalDivider(color = colors.borderHairline, thickness = 1.dp)
+        AdaptiveChipGroup(
+            label = copy.ctrlSoundToneLabel,
+            options = KeySoundTone.entries.map { tone ->
+                tone to if (copy.isBangla) tone.labelBn else tone.labelEn
+            },
+            selectedValue = config.keySoundTone,
+            tagPrefix = "typing_tone",
+            onSelect = { tone ->
+                onUpdateConfig { it.copy(keySoundTone = tone, soundEnabled = true) }
+                runCatching { previewController.playTone(tone, KeyType.CHARACTER) }
+            },
         )
     }
 }
@@ -282,6 +315,14 @@ private fun VoiceAndLayoutCard(
             onSelect = { loc -> onUpdateConfig { it.copy(defaultVoiceLocale = loc) } },
         )
 
+        KothaKeySettingSwitchRow(
+            title = copy.ctrlContinuousVoiceTitle,
+            subtitle = copy.ctrlContinuousVoiceDesc,
+            checked = config.continuousVoiceMode,
+            modifier = Modifier.testTag("typing_switch_continuous_voice"),
+            onCheckedChange = { v -> onUpdateConfig { it.copy(continuousVoiceMode = v) } },
+        )
+
         // Compact helper link to System Voice & Offline Pack Settings
         Surface(
             modifier = Modifier
@@ -329,7 +370,7 @@ private fun VoiceAndLayoutCard(
                     it.copy(
                         keyShapeStyle = shape,
                         customCornerRadiusDp = -1f,
-                        showKeyBorders = if (shape == KeyShapeStyle.BORDERLESS) false else it.showKeyBorders,
+                        showKeyBorders = shape != KeyShapeStyle.BORDERLESS,
                     )
                 }
             },

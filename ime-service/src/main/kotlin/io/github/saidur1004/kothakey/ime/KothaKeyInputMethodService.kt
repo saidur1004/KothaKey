@@ -387,7 +387,10 @@ open class KothaKeyInputMethodService :
             showTemporaryStatusHint("Incognito • Learning Off")
         }
 
-        // Resolve any staged VoiceBridge transcript safely (20s TTL + target field check + password block)
+        // Sync any text copied while KothaKey was closed (strictly respecting OTP & Incognito guards)
+        handlePrimaryClipChanged()
+
+        // Resolve any staged VoiceBridge transcript safely (60s TTL + target field check + password block)
         resolvePendingVoiceCommit(info)
     }
 
@@ -568,6 +571,7 @@ open class KothaKeyInputMethodService :
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        keyboardView?.releaseAudio()
         hostView?.trimMemory()
     }
 
@@ -643,6 +647,7 @@ open class KothaKeyInputMethodService :
                     showTemporaryStatusHint("Clipboard locked in Incognito / Password field")
                     return
                 }
+                handlePrimaryClipChanged()
                 serviceScope.launch(Dispatchers.IO) { clipboardRepository.purgeExpired() }
                 toggleUtilityPanel(ImePanel.CLIPBOARD)
             }
@@ -671,8 +676,17 @@ open class KothaKeyInputMethodService :
 
     override fun onShowInputMethodPickerRequested() {
         finishComposingIfActive(recordLearning = false)
-        runCatching {
-            getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+        val view = hostView
+        if (view != null) {
+            view.post {
+                runCatching {
+                    getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+                }
+            }
+        } else {
+            runCatching {
+                getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+            }
         }
     }
 
@@ -700,7 +714,23 @@ open class KothaKeyInputMethodService :
             return
         }
         finishComposingIfActive(recordLearning = false)
-        when (val result = VoiceInputHelper.launchVoiceInput(this, locale, currentInputEditorInfo)) {
+        val cfg = preferencesRepository.currentSnapshot
+        val isDark = DynamicThemeResolver.resolve(
+            context = this,
+            themeId = cfg.themeId,
+            customBgArgb = cfg.customBgColorArgb,
+            customAccentArgb = cfg.customAccentColorArgb,
+            keyOpacity = cfg.keyOpacity,
+        ).resolvedIsDark
+        when (
+            val result = VoiceInputHelper.launchVoiceInput(
+                service = this,
+                locale = locale,
+                editorInfo = currentInputEditorInfo,
+                continuousMode = cfg.continuousVoiceMode,
+                isDarkTheme = isDark,
+            )
+        ) {
             is VoiceLaunchResult.LaunchedBridge -> {
                 showTemporaryStatusHint("Listening ($locale) via System Speech…")
             }
@@ -1389,6 +1419,7 @@ open class KothaKeyInputMethodService :
         finishComposingIfActive(recordLearning = false)
         undoTracker.clear()
         keyboardView?.cancelAllActiveInput()
+        keyboardView?.releaseAudio()
         unregisterClipboardListenerSafely()
         unregisterUserUnlockReceiver()
         serviceScope.cancel()
