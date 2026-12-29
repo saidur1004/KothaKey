@@ -44,6 +44,13 @@ enum class ImeVectorIcon {
     COPY,
     PASTE,
     UNDO,
+    ARROW_LEFT,
+    ARROW_RIGHT,
+    ARROW_UP,
+    ARROW_DOWN,
+    MOVE_START,
+    MOVE_END,
+    SELECT_RANGE,
 }
 
 class ImeVectorIconPainter {
@@ -108,6 +115,13 @@ class ImeVectorIconPainter {
             ImeVectorIcon.COPY -> drawCopy(canvas, left, top, sizePx)
             ImeVectorIcon.PASTE -> drawClipboard(canvas, left, top, sizePx)
             ImeVectorIcon.UNDO -> drawUndo(canvas, left, top, sizePx)
+            ImeVectorIcon.ARROW_LEFT -> drawArrowLeft(canvas, left, top, sizePx)
+            ImeVectorIcon.ARROW_RIGHT -> drawArrowRight(canvas, left, top, sizePx)
+            ImeVectorIcon.ARROW_UP -> drawArrowUp(canvas, left, top, sizePx)
+            ImeVectorIcon.ARROW_DOWN -> drawArrowDown(canvas, left, top, sizePx)
+            ImeVectorIcon.MOVE_START -> drawMoveStart(canvas, left, top, sizePx)
+            ImeVectorIcon.MOVE_END -> drawMoveEnd(canvas, left, top, sizePx)
+            ImeVectorIcon.SELECT_RANGE -> drawSelectRange(canvas, left, top, sizePx)
         }
     }
 
@@ -351,6 +365,57 @@ class ImeVectorIconPainter {
         rectF.set(l + s * 0.22f, t + s * 0.42f, l + s * 0.82f, t + s * 0.82f)
         canvas.drawArc(rectF, 270f, 150f, false, strokePaint)
         canvas.drawLine(l + s * 0.22f, t + s * 0.42f, l + s * 0.56f, t + s * 0.42f, strokePaint)
+    }
+
+    private fun drawArrowLeft(canvas: Canvas, l: Float, t: Float, s: Float) {
+        path.moveTo(l + s * 0.64f, t + s * 0.22f)
+        path.lineTo(l + s * 0.32f, t + s * 0.50f)
+        path.lineTo(l + s * 0.64f, t + s * 0.78f)
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawArrowRight(canvas: Canvas, l: Float, t: Float, s: Float) {
+        path.moveTo(l + s * 0.36f, t + s * 0.22f)
+        path.lineTo(l + s * 0.68f, t + s * 0.50f)
+        path.lineTo(l + s * 0.36f, t + s * 0.78f)
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawArrowUp(canvas: Canvas, l: Float, t: Float, s: Float) {
+        path.moveTo(l + s * 0.22f, t + s * 0.64f)
+        path.lineTo(l + s * 0.50f, t + s * 0.32f)
+        path.lineTo(l + s * 0.78f, t + s * 0.64f)
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawArrowDown(canvas: Canvas, l: Float, t: Float, s: Float) {
+        path.moveTo(l + s * 0.22f, t + s * 0.36f)
+        path.lineTo(l + s * 0.50f, t + s * 0.68f)
+        path.lineTo(l + s * 0.78f, t + s * 0.36f)
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawMoveStart(canvas: Canvas, l: Float, t: Float, s: Float) {
+        canvas.drawLine(l + s * 0.24f, t + s * 0.24f, l + s * 0.24f, t + s * 0.76f, strokePaint)
+        path.moveTo(l + s * 0.72f, t + s * 0.24f)
+        path.lineTo(l + s * 0.42f, t + s * 0.50f)
+        path.lineTo(l + s * 0.72f, t + s * 0.76f)
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawMoveEnd(canvas: Canvas, l: Float, t: Float, s: Float) {
+        canvas.drawLine(l + s * 0.76f, t + s * 0.24f, l + s * 0.76f, t + s * 0.76f, strokePaint)
+        path.moveTo(l + s * 0.28f, t + s * 0.24f)
+        path.lineTo(l + s * 0.58f, t + s * 0.50f)
+        path.lineTo(l + s * 0.28f, t + s * 0.76f)
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawSelectRange(canvas: Canvas, l: Float, t: Float, s: Float) {
+        canvas.drawLine(l + s * 0.22f, t + s * 0.20f, l + s * 0.22f, t + s * 0.80f, strokePaint)
+        canvas.drawLine(l + s * 0.78f, t + s * 0.20f, l + s * 0.78f, t + s * 0.80f, strokePaint)
+        rectF.set(l + s * 0.34f, t + s * 0.34f, l + s * 0.66f, t + s * 0.66f)
+        canvas.drawRoundRect(rectF, s * 0.06f, s * 0.06f, strokePaint)
     }
 }
 

@@ -19,10 +19,17 @@ enum class ImePanel {
 
 enum class QuickEditAction {
     SELECT_ALL,
+    TOGGLE_SELECT,
     CUT,
     COPY,
     PASTE,
     UNDO,
+    MOVE_LEFT,
+    MOVE_RIGHT,
+    MOVE_UP,
+    MOVE_DOWN,
+    MOVE_START,
+    MOVE_END,
 }
 
 class ImePanelStateMachine {

@@ -134,11 +134,32 @@ jobs:
             echo "ERROR: ic_kothakey_logo missing from R8 Release APK!"
             exit 1
           fi
-          if grep -Eq 'isAsciiCapable|subtypeId' ime-service/src/main/res/xml/method.xml; then
-            echo "ERROR: Non-standard attributes detected in method.xml!"
+          METHOD_HEX=$(echo "$MANIFEST_TREE" | awk '
+            /android:name\([^)]*\)=\"android\.view\.im\"/ { found=1; next }
+            found && /android:resource\(/ { if (match($0, /@0x[0-9a-fA-F]+/)) { print substr($0, RSTART+1, RLENGTH-1); exit } }
+          ')
+          METHOD_FILE=$(echo "$RES_DUMP" | awk -v id="$METHOD_HEX" '
+            $0 ~ ("resource " id " ") { show=1; next }
+            show && /\(file\) / { if (match($0, /res\/[^ ]+\.xml/)) { print substr($0, RSTART, RLENGTH); exit } }
+          ')
+          echo "Resolved method.xml ($METHOD_HEX) -> $METHOD_FILE"
+          test -n "$METHOD_FILE"
+          METHOD_TREE=$("$AAPT2" dump xmltree "$REL_APK" --file "$METHOD_FILE")
+          echo "$METHOD_TREE"
+          SUBTYPE_COUNT=$(echo "$METHOD_TREE" | grep -c 'E: subtype ')
+          if [ "$SUBTYPE_COUNT" -lt 2 ]; then
+            echo "ERROR: Expected >= 2 subtypes in compiled method.xml, found $SUBTYPE_COUNT!"
             exit 1
           fi
-          echo "PASS: R8 Release APK labelRes ($LABEL_HEX) resolves strictly to KothaKey in default & bn locales, method.xml is clean, and ic_kothakey_logo is preserved."
+          if ! echo "$METHOD_TREE" | grep -q 'isAsciiCapable.*=true'; then
+            echo "ERROR: Compiled method.xml is missing isAsciiCapable=true!"
+            exit 1
+          fi
+          if ! echo "$METHOD_TREE" | grep -q 'subtypeId'; then
+            echo "ERROR: Compiled method.xml is missing stable subtypeId!"
+            exit 1
+          fi
+          echo "PASS: R8 Release APK labelRes ($LABEL_HEX) resolves strictly to KothaKey in default & bn locales, compiled method.xml ($METHOD_FILE) has $SUBTYPE_COUNT ASCII-capable subtypes with stable IDs, and ic_kothakey_logo is preserved."
 
       - name: Prepare Release Artifacts & SHA-256 Checksums
         id: artifacts

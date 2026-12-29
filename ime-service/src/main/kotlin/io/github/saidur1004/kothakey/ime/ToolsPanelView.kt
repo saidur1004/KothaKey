@@ -55,6 +55,7 @@ class ToolsPanelView(
     private var hapticEnabled: Boolean = true
     private var isSensitiveField: Boolean = false
     private var bengaliDigitsEnabled: Boolean = false
+    private var selectionModeActive: Boolean = false
 
     private val headerBar = LinearLayout(context).apply {
         orientation = HORIZONTAL
@@ -118,7 +119,7 @@ class ToolsPanelView(
             }
         }
         titleView.apply {
-            text = "Quick Tools • শর্টকাট"
+            text = "Quick Tools • এডিট ও শর্টকাট"
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, dp(8), 0)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, clampedSp(13.5f))
@@ -152,6 +153,12 @@ class ToolsPanelView(
     fun updateDigitMode(bengaliDigits: Boolean) {
         if (bengaliDigitsEnabled == bengaliDigits) return
         bengaliDigitsEnabled = bengaliDigits
+        renderTiles()
+    }
+
+    fun updateSelectionMode(active: Boolean) {
+        if (selectionModeActive == active) return
+        selectionModeActive = active
         renderTiles()
     }
 
@@ -194,16 +201,30 @@ class ToolsPanelView(
         gridLayout.setPadding(dp(6), dp(6), dp(6), dp(4))
 
         val tiles = listOf(
-            // Row 1: Direct Text Editing
+            // Row 1: Primary 1-tap Editing (always visible at top!)
             ToolTile(ImeVectorIcon.SELECT_ALL, label = "Select All", onClick = { onEditAction(QuickEditAction.SELECT_ALL) }),
+            ToolTile(
+                ImeVectorIcon.SELECT_RANGE,
+                label = if (selectionModeActive) "Selecting" else "Select",
+                accent = selectionModeActive,
+                onClick = { onEditAction(QuickEditAction.TOGGLE_SELECT) },
+            ),
             ToolTile(ImeVectorIcon.CUT, label = "Cut", onClick = { onEditAction(QuickEditAction.CUT) }),
             ToolTile(ImeVectorIcon.COPY, label = "Copy", onClick = { onEditAction(QuickEditAction.COPY) }),
             ToolTile(ImeVectorIcon.PASTE, label = "Paste", onClick = { onEditAction(QuickEditAction.PASTE) }),
+            // Row 2: Precision Arrow Navigation & Undo
+            ToolTile(ImeVectorIcon.ARROW_LEFT, label = "Left", onClick = { onEditAction(QuickEditAction.MOVE_LEFT) }),
+            ToolTile(ImeVectorIcon.ARROW_UP, label = "Up", onClick = { onEditAction(QuickEditAction.MOVE_UP) }),
+            ToolTile(ImeVectorIcon.ARROW_DOWN, label = "Down", onClick = { onEditAction(QuickEditAction.MOVE_DOWN) }),
+            ToolTile(ImeVectorIcon.ARROW_RIGHT, label = "Right", onClick = { onEditAction(QuickEditAction.MOVE_RIGHT) }),
             ToolTile(ImeVectorIcon.UNDO, label = "Undo", onClick = { onEditAction(QuickEditAction.UNDO) }),
-            // Row 2: Rich Utility Drawers & Digit Toggle
+            // Row 3: Line Start/End & Rich Utility Drawers
+            ToolTile(ImeVectorIcon.MOVE_START, label = "Start", onClick = { onEditAction(QuickEditAction.MOVE_START) }),
+            ToolTile(ImeVectorIcon.MOVE_END, label = "End", onClick = { onEditAction(QuickEditAction.MOVE_END) }),
             ToolTile(ImeVectorIcon.CLIPBOARD, label = "Clipboard", sensitiveLocked = isSensitiveField, onClick = onOpenClipboard),
             ToolTile(ImeVectorIcon.EMOJI, label = "Emoji", onClick = onOpenEmoji),
             ToolTile(null, textIcon = "যুক্ত", label = "Conjuncts", onClick = onOpenJuktakkhor),
+            // Row 4: Snippets, Digits, Voice, Switch IME & Settings
             ToolTile(ImeVectorIcon.SNIPPETS, label = "Snippets", sensitiveLocked = isSensitiveField, onClick = onOpenSnippets),
             ToolTile(
                 null,
@@ -212,12 +233,9 @@ class ToolsPanelView(
                 accent = bengaliDigitsEnabled,
                 onClick = onToggleDigits,
             ),
-            // Row 3: Voice, IME Switcher, Help, Settings & Hide
             ToolTile(ImeVectorIcon.MIC, label = "Voice", sensitiveLocked = isSensitiveField, onClick = onLaunchVoice),
             ToolTile(ImeVectorIcon.GLOBE, label = "Switch IME", accent = true, onClick = onSwitchIme),
-            ToolTile(ImeVectorIcon.HELP, label = "Help", onClick = onOpenHelp),
             ToolTile(ImeVectorIcon.SETTINGS, label = "Settings", onClick = onOpenSettings),
-            ToolTile(ImeVectorIcon.HIDE_KEYBOARD, label = "Hide", accent = true, onClick = onHideKeyboard),
         )
 
         val margin = dp(3)
@@ -290,7 +308,7 @@ class ToolsPanelView(
 
             val params = GridLayout.LayoutParams().apply {
                 width = 0
-                height = dp(56)
+                height = dp(52)
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 setMargins(margin, margin, margin, margin)
             }

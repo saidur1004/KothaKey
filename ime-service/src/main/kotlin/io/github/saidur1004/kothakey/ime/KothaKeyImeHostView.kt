@@ -38,6 +38,7 @@ class KothaKeyImeHostView(
         fun onPanelToggleDigits()
         fun onPanelLaunchVoice()
         fun onPanelOpenHelp()
+        fun onPanelOpenTools()
         fun onPanelOpenSettings()
         fun onPanelSwitchIme()
         fun onPanelHideKeyboard()
@@ -134,6 +135,11 @@ class KothaKeyImeHostView(
         toolsPanel?.updateSensitiveState(sensitive)
     }
 
+    fun setSelectionModeActive(active: Boolean) {
+        toolsPanel?.updateSelectionMode(active)
+        helpPanel?.updateSelectionMode(active)
+    }
+
     fun showPanel(panel: ImePanel) {
         currentPanel = panel
         if (panel == ImePanel.KEYBOARD) {
@@ -228,6 +234,8 @@ class KothaKeyImeHostView(
                 val p = helpPanel ?: HelpPanelView(
                     context = context,
                     onInsertSample = panelCallbacks::onPanelInsertText,
+                    onEditAction = panelCallbacks::onPanelEditAction,
+                    onOpenTools = panelCallbacks::onPanelOpenTools,
                     onClose = panelCallbacks::onPanelCloseRequested,
                 ).also {
                     helpPanel = it

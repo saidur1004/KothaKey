@@ -112,6 +112,9 @@ fun TryScreen(
     onSelectKeyboardTheme: (KothaKeyThemeId) -> Unit,
     onSeeAllThemes: () -> Unit,
     modifier: Modifier = Modifier,
+    isImeRegistered: Boolean = true,
+    enabledSubtypeCount: Int = 1,
+    onOpenAppInfo: () -> Unit = {},
 ) {
     val hasTyped = tryText.isNotBlank()
 
@@ -129,8 +132,11 @@ fun TryScreen(
                     copy = copy,
                     isImeEnabled = isImeEnabled,
                     isImeSelected = isImeSelected,
+                    isImeRegistered = isImeRegistered,
+                    enabledSubtypeCount = enabledSubtypeCount,
                     hasTyped = hasTyped,
                     onOpenInputSettings = onOpenInputSettings,
+                    onOpenAppInfo = onOpenAppInfo,
                     onShowInputMethodPicker = onShowInputMethodPicker,
                 )
                 KeyboardThemeCarouselCard(
@@ -164,8 +170,11 @@ fun TryScreen(
                 copy = copy,
                 isImeEnabled = isImeEnabled,
                 isImeSelected = isImeSelected,
+                isImeRegistered = isImeRegistered,
+                enabledSubtypeCount = enabledSubtypeCount,
                 hasTyped = hasTyped,
                 onOpenInputSettings = onOpenInputSettings,
+                onOpenAppInfo = onOpenAppInfo,
                 onShowInputMethodPicker = onShowInputMethodPicker,
             )
             TryTypingCard(
@@ -192,12 +201,16 @@ private fun SetupStatusCard(
     copy: AppCopy,
     isImeEnabled: Boolean,
     isImeSelected: Boolean,
+    isImeRegistered: Boolean,
+    enabledSubtypeCount: Int,
     hasTyped: Boolean,
     onOpenInputSettings: () -> Unit,
+    onOpenAppInfo: () -> Unit,
     onShowInputMethodPicker: () -> Unit,
 ) {
     val colors = LocalKothaKeyAppColors.current
-    var guardNotice by remember(isImeEnabled) { mutableStateOf<String?>(null) }
+    var guardNotice by remember(isImeEnabled, enabledSubtypeCount) { mutableStateOf<String?>(null) }
+    var showTroubleshoot by rememberSaveable { mutableStateOf(false) }
 
     if (isImeEnabled && isImeSelected) {
         // Collapsed 1-line active banner
@@ -331,17 +344,27 @@ private fun SetupStatusCard(
                 label = copy.btnSelectKothaKey,
                 onClick = {
                     if (isImeEnabled) {
-                        guardNotice = null
+                        if (enabledSubtypeCount <= 0) {
+                            guardNotice = copy.setupGuardSubtypeRefresh
+                            showTroubleshoot = true
+                        } else {
+                            guardNotice = null
+                        }
                         onShowInputMethodPicker()
                     } else {
-                        guardNotice = copy.setupGuardEnableFirst
+                        guardNotice = if (isImeRegistered) {
+                            copy.setupGuardEnableFirst
+                        } else {
+                            copy.setupTroubleshootNotRegistered
+                        }
+                        showTroubleshoot = true
                         onOpenInputSettings()
                     }
                 },
                 variant = KothaKeyButtonVariant.SECONDARY,
                 modifier = Modifier
                     .weight(1f)
-                    .alpha(if (isImeEnabled) 1f else 0.72f)
+                    .alpha(if (isImeEnabled && enabledSubtypeCount > 0) 1f else 0.72f)
                     .testTag("try_select_kothakey_btn"),
             )
         }
@@ -368,6 +391,57 @@ private fun SetupStatusCard(
                 color = colors.textSecondary,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { showTroubleshoot = !showTroubleshoot }
+                .padding(vertical = 4.dp)
+                .testTag("try_setup_troubleshoot_toggle"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = if (showTroubleshoot) "▾ ${copy.setupTroubleshootToggle}" else "▸ ${copy.setupTroubleshootToggle}",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.primary,
+            )
+        }
+        if (showTroubleshoot) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("try_setup_troubleshoot_panel"),
+                shape = RoundedCornerShape(10.dp),
+                color = colors.surfaceMuted,
+                border = BorderStroke(1.dp, colors.borderHairline),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val hintText = when {
+                        !isImeRegistered -> copy.setupTroubleshootNotRegistered
+                        isImeEnabled && enabledSubtypeCount <= 0 -> copy.setupTroubleshootSubtypeRefresh
+                        else -> copy.setupTroubleshootGeneral
+                    }
+                    Text(
+                        text = hintText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                    KothaKeyActionButton(
+                        label = copy.btnOpenAppInfo,
+                        onClick = onOpenAppInfo,
+                        variant = KothaKeyButtonVariant.SECONDARY,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("try_open_app_info_btn"),
+                    )
+                }
+            }
         }
     }
 }

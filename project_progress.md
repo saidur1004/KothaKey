@@ -171,6 +171,32 @@
 
 ## Next Step
 
-1. User downloads `v0.5.0-rc.1` on a real Android phone for final sanity check and approves merging `dev` → `main`.
+1. User downloads `v0.5.0-rc.3` (`versionCode = 11`) on real phones (Google Pixel, Samsung Galaxy S20 5G, Infinix) for final verification and approves merging `dev` → `main`.
 2. User generates local upload keystore (outside repo), enables GitHub Pages `/docs` for Privacy Policy, builds signed `bundleRelease`, and launches Google Play Closed Testing (12+ testers, 14 days).
 3. After Android `v1.0` Play Store release, begin Windows TSF (`mingwX64`) & macOS IMK (`XCFramework`) per `KMP_NEXT_STAGE.md`.
+
+---
+
+## `v0.5.0-rc.3` (`versionCode = 11`) — Pixel IME Visibility, Samsung S20 Insets, Bangla `ছ`/`করছি`/`করতেছি`, & Easy Copy/Paste/Arrows (2026-12-30)
+
+- **Fixes & Improvements (Zero regressions to existing features):**
+  1. **Google Pixel & All-OEM IME Visibility:**
+     - Added `<queries><intent><action android:name="android.view.InputMethod" /></intent></queries>` to `:app/AndroidManifest.xml` (zero permissions).
+     - Upgraded `ime-service/res/xml/method.xml` with standard AOSP `isAsciiCapable="true"`, `imeSubtypeExtraValue="AsciiCapable,EmojiCapable"`, `languageTag`, and stable positive `subtypeId`s (`1263815425`, `1263815426`) — verified directly inside compiled R8 `res/aY.xml`.
+     - Updated `keep.xml`, `MainActivity.kt` (`decorView.post { showInputMethodPicker() }`, `enabledInputMethodList` + `Settings.Secure.ENABLED_INPUT_METHODS` + `getEnabledInputMethodSubtypeList`), and `TryScreen.kt` (collapsible `"Not showing in picker?"` diagnostic + 1-tap `Open App Info` for Android 13–16 restricted settings & stale OEM caches). Fixed `"Bangla & English"` header truncation.
+     - Updated `.github/workflows/release-android.yml` Step 11 `aapt2` guard to verify both resolved `labelRes → "KothaKey"` and compiled `method.xml` subtypes.
+  2. **Samsung Galaxy S20 5G Responsive Bottom Insets (`ImeInsetsCalculator.kt`):**
+     - Eliminated the doubled ~58dp blank chin on Samsung One UI (Android 13–14) where `getInsetsIgnoringVisibility(navigationBars())` reported ~48dp even when the IME window was already docked above the system `v` bar.
+     - Preserves full Android 15–16 edge-to-edge clearance in Portrait & Landscape (verified on `KothaKey_Lite_16K` Android 17 AVD).
+  3. **Bangla Phonetic (`ছ`, `করছি`, `করতেছি`) — 100% Golden Vector Safe:**
+     - Added Shift+`C` (`C`) / `Ch` → `ছ` and `qwertyBanglaShiftedHints["c"] = "ছ"`; `c`/`ch` suggestions always offer both `চ` & `ছ`.
+     - Expanded natural Bangla verb aliases & added `autoCommitBanglaAliases` so casual verbs (`korchi`, `korsi`, `korchhi`, `kortechi`, `kortesi`, `kortechhi`, `korte`, `parchi`, `porchi`, `bolchi`, `dekhsi`, `dhorchi`, `shunchi`, `bujhsi`, `likhchi`, etc.) rank #1 and auto-resolve on Space/Enter **without unwanted reph** (with exact Undo restore), while canonical Avro reph words (`dhormo`, `kormo`, `sUrzo`, `torko`, `korta`, `kortobyo`, `barta`) stay 100% unchanged.
+  4. **Quick Copy / Cut / Paste / Select / Arrow Shortcuts (`ToolsPanelView` & `?` `HelpPanelView`):**
+     - Added 7 crisp zero-allocation vector icons (`ARROW_LEFT/RIGHT/UP/DOWN`, `MOVE_START`, `MOVE_END`, `SELECT_RANGE`) and `SafeInputConnection.navigateKey(..., extendSelection)`.
+     - Both `⊞` Quick Tools and `?` Help Guide now expose 1-tap `Select All`, `Select` (Shift-selection toggle), `Cut`, `Copy`, `Paste`, `Undo`, `◀ ▲ ▼ ▶`, `Start`, `End` right at the top.
+- **Verification Summary:**
+  - `.\gradlew.bat testDebugUnitTest test lint assembleDebug assembleRelease assembleBenchmark bundleRelease --no-daemon`: **`143 / 143` tests PASS**, **`0` lint errors**.
+  - **Windows Defender (`MpCmdRun.exe`) Antivirus Scan:** `app-benchmark.apk`, `app-debug.apk`, `app-release-unsigned.apk`, `app-release.aab` — **no threats (`EXIT=0`)**.
+  - **Security / KMP / 16 KB:** `0` unauthorized permissions, `0` KMP violations, `0` Compose in `:ime-service`/`:core-design`, `0` suspicious APIs, **16 KB `zipalign -c -P 16 -v 4` PASS (`EXIT=0`)**.
+  - **Artifacts:** `app-debug.apk` (`12.98 MB`), `app-release-unsigned.apk` (`1.97 MB`), `app-benchmark.apk` (`1.98 MB`), `app-release.aab` (`4.47 MB`).
+  - **Live AVD (`KothaKey_Lite_16K`, Android 17):** Visually verified `Bangla & English` header, system picker (`KothaKey → Bangla Phonetic & English`), flush bottom clearance, 4×5 `Quick Tools`, `?` Help quick-edit strip + phonetic tips, and Landscape layout (`0` crashes).

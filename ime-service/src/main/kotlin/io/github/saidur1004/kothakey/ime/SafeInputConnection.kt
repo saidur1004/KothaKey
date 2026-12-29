@@ -152,6 +152,28 @@ class SafeInputConnection(private val provider: () -> InputConnection?) {
         }.getOrDefault(false)
     }
 
+    /**
+     * Dispatches directional navigation / Home / End key events with optional Shift-selection
+     * (`META_SHIFT_ON`) so users can select text precisely even when native long-press handles fail.
+     */
+    fun navigateKey(keyCode: Int, extendSelection: Boolean = false): Boolean {
+        val ic = provider() ?: return false
+        val metaState = if (extendSelection) {
+            KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        } else {
+            0
+        }
+        return runCatching {
+            if (hasActiveComposing()) {
+                ic.finishComposingText()
+            }
+            val now = android.os.SystemClock.uptimeMillis()
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState))
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState))
+            true
+        }.getOrDefault(false)
+    }
+
     fun performEnterAction(actionType: EnterActionType): Boolean {
         val ic = provider() ?: return false
         return runCatching {

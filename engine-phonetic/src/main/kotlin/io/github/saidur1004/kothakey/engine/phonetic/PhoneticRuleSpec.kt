@@ -58,7 +58,7 @@ internal data class PhoneticPattern(
 )
 
 internal object PhoneticCharacterClass {
-    private const val CASE_SENSITIVE = "OIUTDNSRZYG"
+    private const val CASE_SENSITIVE = "OIUTDNSRZYGC"
     private const val VOWELS = "aeiouAEIOU"
     private const val CONSONANTS = "bcdfghjklmnpqrstvwxyzBCDFGHJKLMNPQRSTVWXYZ"
 
@@ -117,7 +117,7 @@ internal object PhoneticRuleTable {
     val qwertyBanglaShiftedHints: Map<String, String> = mapOf(
         "t" to "ট", "d" to "ড", "n" to "ণ", "s" to "ষ", "r" to "ড়",
         "o" to "ও", "i" to "ঈ", "u" to "ঊ", "z" to "্য", "y" to "য়",
-        "g" to "ঞ",
+        "g" to "ঞ", "c" to "ছ",
     )
 
     val allPatterns: List<PhoneticPattern> = listOf(
@@ -326,6 +326,12 @@ internal object PhoneticRuleTable {
         PhoneticPattern(
             find = "gh",
             defaultOutput = "\u0998", // ঘ
+            defaultCategory = TokenCategory.CONSONANT,
+            defaultJoinsPreviousConsonant = true,
+        ),
+        PhoneticPattern(
+            find = "Ch",
+            defaultOutput = "\u099B", // ছ (easy Shift+C + h)
             defaultCategory = TokenCategory.CONSONANT,
             defaultJoinsPreviousConsonant = true,
         ),
@@ -554,6 +560,7 @@ internal object PhoneticRuleTable {
         PhoneticPattern("k", "\u0995", TokenCategory.CONSONANT, true), // ক
         PhoneticPattern("q", "\u0995", TokenCategory.CONSONANT, true), // ক
         PhoneticPattern("g", "\u0997", TokenCategory.CONSONANT, true), // গ
+        PhoneticPattern("C", "\u099B", TokenCategory.CONSONANT, true), // ছ (easy Shift+C)
         PhoneticPattern("c", "\u099A", TokenCategory.CONSONANT, true), // চ
         PhoneticPattern("j", "\u099C", TokenCategory.CONSONANT, true), // জ
         PhoneticPattern("T", "\u099F", TokenCategory.CONSONANT, true), // ট

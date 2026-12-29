@@ -3,7 +3,14 @@
     <!--
         PRIVACY GUARANTEE: KothaKey intentionally requests ZERO permissions.
         No INTERNET, no ACCESS_NETWORK_STATE, no READ_CONTACTS, no tracking SDKs.
+        <queries> declares Android 11–16 package visibility for querying installed IMEs only.
     -->
+    <queries>
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

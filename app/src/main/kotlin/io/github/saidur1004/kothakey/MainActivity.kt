@@ -323,6 +323,13 @@ class MainActivity : ComponentActivity() {
                         onOpenInputSettings = {
                             runCatching { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
                         },
+                        onOpenAppInfo = {
+                            val appInfoIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", packageName, null)
+                            }
+                            runCatching { startActivity(appInfoIntent) }
+                                .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+                        },
                         onOpenVoiceSettings = {
                             val openedVoice = runCatching {
                                 startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
@@ -341,8 +348,12 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onShowInputMethodPicker = {
-                            val imm = getSystemService(InputMethodManager::class.java)
-                            imm?.showInputMethodPicker()
+                            // Post to decorView so Pixel / Android 15–16 always has a live attached window token
+                            window.decorView.post {
+                                runCatching {
+                                    getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+                                }
+                            }
                         },
                     )
                 }
@@ -380,13 +391,16 @@ private fun KothaKeyCompanionScreen(
     onImportBackup: () -> Unit,
     onClearLocalData: (SavedClearTarget) -> Unit,
     onOpenInputSettings: () -> Unit,
+    onOpenAppInfo: () -> Unit,
     onOpenVoiceSettings: () -> Boolean,
     onShowInputMethodPicker: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var isImeRegistered by remember { mutableStateOf(true) }
     var isImeEnabled by remember { mutableStateOf(false) }
     var isImeSelected by remember { mutableStateOf(false) }
+    var enabledSubtypeCount by remember { mutableIntStateOf(1) }
     var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0=Try, 1=Themes, 2=Typing, 3=Saved
     var showAboutPrivacyDialog by rememberSaveable { mutableStateOf(false) }
     var showTypingVoiceGuideDialog by rememberSaveable { mutableStateOf(false) }
@@ -410,13 +424,31 @@ private fun KothaKeyCompanionScreen(
     fun refreshImeStatus() {
         val imm = context.getSystemService(InputMethodManager::class.java)
         val packageName = context.packageName
-        isImeEnabled = imm?.enabledInputMethodList?.any {
-            it.packageName == packageName
-        } == true
+        val allImes = runCatching { imm?.inputMethodList.orEmpty() }.getOrDefault(emptyList())
+        val registeredImi = allImes.firstOrNull { it.packageName == packageName }
+        isImeRegistered = registeredImi != null || allImes.isEmpty()
+
+        val enabledImes = runCatching { imm?.enabledInputMethodList.orEmpty() }.getOrDefault(emptyList())
+        val enabledImi = enabledImes.firstOrNull { it.packageName == packageName }
+        val secureEnabled = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_INPUT_METHODS)
+        }.getOrNull().orEmpty()
+        isImeEnabled = enabledImi != null || secureEnabled.contains("$packageName/")
+
+        enabledSubtypeCount = if (enabledImi != null && imm != null) {
+            runCatching {
+                imm.getEnabledInputMethodSubtypeList(enabledImi, true).size
+            }.getOrDefault(enabledImi.subtypeCount.coerceAtLeast(1))
+        } else if (isImeEnabled) {
+            1
+        } else {
+            0
+        }
+
         val defaultIme = runCatching {
             Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         }.getOrNull()
-        isImeSelected = defaultIme?.startsWith(packageName) == true
+        isImeSelected = defaultIme?.startsWith("$packageName/") == true
     }
 
     SideEffect {
@@ -475,6 +507,8 @@ private fun KothaKeyCompanionScreen(
                         copy = copy,
                         isImeEnabled = isImeEnabled,
                         isImeSelected = isImeSelected,
+                        isImeRegistered = isImeRegistered,
+                        enabledSubtypeCount = enabledSubtypeCount,
                         selectedThemeId = config.themeId,
                         tryText = tryTypingText,
                         tryStatusMessage = tryStatusMessage,
@@ -484,6 +518,7 @@ private fun KothaKeyCompanionScreen(
                         onTryActionFeedback = onTryActionFeedback,
                         onLaunchInAppVoice = onLaunchInAppVoice,
                         onOpenInputSettings = onOpenInputSettings,
+                        onOpenAppInfo = onOpenAppInfo,
                         onShowInputMethodPicker = onShowInputMethodPicker,
                         onSelectKeyboardTheme = onSelectTheme,
                         onSeeAllThemes = { activeTab = 1 },

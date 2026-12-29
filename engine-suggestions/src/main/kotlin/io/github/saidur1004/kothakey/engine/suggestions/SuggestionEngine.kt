@@ -41,6 +41,12 @@ interface SuggestionEngine {
     fun recordSelection(word: String, mode: InputMode)
 
     fun seedPersonalMemory(entries: Map<String, Int>) = Unit
+
+    /**
+     * Optional smart auto-commit correction for unambiguous casual Bangla verb/reph traps
+     * (e.g., `korchi` -> `করছি`, `kortesi` -> `করতেছি`) when Space/Enter commits a composing word.
+     */
+    fun resolveAutoCommit(rawQuery: String, mode: InputMode): String? = null
 }
 
 /**
@@ -119,6 +125,14 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         val norm = BanglaUnicodeNormalizer.normalize(word.trim())
         if (norm.isEmpty()) return
         personalBoosts[norm] = (personalBoosts[norm] ?: 0) + 1
+    }
+
+    override fun resolveAutoCommit(rawQuery: String, mode: InputMode): String? {
+        if (mode != InputMode.BANGLA_PHONETIC || rawQuery.isEmpty()) return null
+        val usedExplicitCaseOrEscape = rawQuery.any { it in "OIUTDNSRZYGC" } ||
+            rawQuery.contains('^') || rawQuery.contains('`') || rawQuery.contains(':')
+        if (usedExplicitCaseOrEscape) return null
+        return OfflineLexiconData.autoCommitBanglaAliases[rawQuery.lowercase()]
     }
 
     override fun suggestNextWord(
@@ -238,7 +252,7 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         val aliases = OfflineLexiconData.casualBanglaAliases[lower]
         if (aliases != null) {
             aliases.forEachIndexed { idx, w ->
-                putCandidate(w, 2200 - (idx * 35))
+                putCandidate(w, 2400 - (idx * 35))
             }
         } else if (lower.length >= 3) {
             // Prefix completion over casual Bangla aliases (e.g. "valob" -> "ভালোবাসা"/"ভালোবাসি")
@@ -255,10 +269,10 @@ class KothaKeySuggestionEngine : SuggestionEngine {
         }
 
         // B. Exact Avro rule output (always available, boosted if user used explicit Shift/Avro syntax)
-        val usedExplicitCase = rawQuery.any { it in "OIUTDNSRZY" } ||
+        val usedExplicitCase = rawQuery.any { it in "OIUTDNSRZYGC" } ||
             rawQuery.contains('^') || rawQuery.contains('`') || rawQuery.contains(':')
         if (exactBangla.isNotEmpty()) {
-            putCandidate(exactBangla, if (usedExplicitCase) 2350 else 1950)
+            putCandidate(exactBangla, if (usedExplicitCase) 2450 else 1950)
         }
 
         // C. Casual-Roman Phonetic Key lookup

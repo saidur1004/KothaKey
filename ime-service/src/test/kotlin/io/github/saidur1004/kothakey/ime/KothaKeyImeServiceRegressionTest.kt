@@ -180,4 +180,50 @@ class KothaKeyImeServiceRegressionTest {
 
         controller.destroy()
     }
+
+    @Test
+    fun banglaChaAndKorchiKortechi_neverTrapUserWithRephOrMissingChha() {
+        val context = RuntimeEnvironment.getApplication()
+        val editText = EditText(context)
+        val ic = object : BaseInputConnection(editText, true) {
+            override fun getEditable() = editText.editableText
+        }
+        val editorInfo = EditorInfo().apply {
+            packageName = "com.whatsapp"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+
+        val controller = Robolectric.buildService(TestableKothaKeyIme::class.java).create()
+        val service = controller.get()
+        service.fakeIc = ic
+        service.fakeInfo = editorInfo
+        service.onCreateInputView()
+        service.onStartInput(editorInfo, false)
+        service.onStartInputView(editorInfo, false)
+
+        // 1. Shift+C ('C') produces ছ directly
+        service.onCommitText("C")
+        service.onCommitText(" ")
+        assertEquals("ছ ", editText.text.toString())
+
+        // 2. "korchi " -> "করছি " (NOT "কর্চি "!)
+        editText.setText("")
+        service.onStartInput(editorInfo, true)
+        listOf("k", "o", "r", "c", "h", "i", " ").forEach { service.onCommitText(it) }
+        assertEquals("করছি ", editText.text.toString())
+
+        // 3. "kortesi " -> "করতেছি " (NOT "কর্তেসি "!)
+        editText.setText("")
+        service.onStartInput(editorInfo, true)
+        listOf("k", "o", "r", "t", "e", "s", "i", " ").forEach { service.onCommitText(it) }
+        assertEquals("করতেছি ", editText.text.toString())
+
+        // 4. Canonical Avro reph noun "dhormo " stays "ধর্ম "
+        editText.setText("")
+        service.onStartInput(editorInfo, true)
+        listOf("d", "h", "o", "r", "m", "o", " ").forEach { service.onCommitText(it) }
+        assertEquals("ধর্ম ", editText.text.toString())
+
+        controller.destroy()
+    }
 }

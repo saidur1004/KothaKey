@@ -212,13 +212,19 @@ data class AppCopy(
     val aboutPrivacyPoint3Desc: String,
     val aboutPrivacyPoint4Title: String,
     val aboutPrivacyPoint4Desc: String,
+    val setupTroubleshootToggle: String,
+    val setupTroubleshootNotRegistered: String,
+    val setupTroubleshootSubtypeRefresh: String,
+    val setupTroubleshootGeneral: String,
+    val btnOpenAppInfo: String,
+    val setupGuardSubtypeRefresh: String,
 )
 
 object AppStrings {
     val en = AppCopy(
         isBangla = false,
         appTitle = "KothaKey",
-        brandSubtitle = "Bangla & English keyboard",
+        brandSubtitle = "Bangla & English",
         offlineBadge = "Offline",
         languageToggleLabel = "বাংলা",
         zeroInternetBadge = "0% Internet",
@@ -418,6 +424,12 @@ object AppStrings {
         aboutPrivacyPoint3Desc = "Password fields lock strictly to English. Regular Incognito keeps Bangla active while pausing learning & history.",
         aboutPrivacyPoint4Title = "100% local on-device storage",
         aboutPrivacyPoint4Desc = "Learned words, quick messages, and clipboard history stay on your phone and can be cleared anytime.",
+        setupTroubleshootToggle = "Not showing in picker?",
+        setupTroubleshootNotRegistered = "Android has not registered KothaKey yet. Open App Info → ⋮ menu → Allow restricted settings (Android 13–16), then re-open Keyboard Settings.",
+        setupTroubleshootSubtypeRefresh = "KothaKey is enabled but its keyboard layouts need a quick refresh. Open Keyboard Settings, toggle KothaKey OFF then ON once, and return here.",
+        setupTroubleshootGeneral = "On Pixel & Android 14–16: if KothaKey is missing from Switch Keyboard, open Keyboard Settings and toggle it OFF → ON once, or check App Info → Allow restricted settings.",
+        btnOpenAppInfo = "Open App Info",
+        setupGuardSubtypeRefresh = "Toggle KothaKey OFF → ON in Keyboard Settings once to refresh its layouts.",
     )
 
     val bn = AppCopy(
@@ -623,6 +635,12 @@ object AppStrings {
         aboutPrivacyPoint3Desc = "পাসওয়ার্ড ঘরে শুধু ইংরেজি চালু থাকে। সাধারণ ইনকগনিটোতে বাংলা চালু রেখে শুধু শব্দ শেখা ও হিস্ট্রি বন্ধ থাকে।",
         aboutPrivacyPoint4Title = "সম্পূর্ণ অফলাইন লোকাল স্টোরেজ",
         aboutPrivacyPoint4Desc = "মনে রাখা শব্দ, কুইক মেসেজ ও ক্লিপবোর্ড শুধু আপনার ফোনেই থাকে এবং যেকোনো সময় মুছে ফেলা যায়।",
+        setupTroubleshootToggle = "তালিকায় দেখাচ্ছে না?",
+        setupTroubleshootNotRegistered = "Android এখনো KothaKey রেজিস্টার করেনি। App Info → ⋮ মেনু → Allow restricted settings চালু করে আবার কিবোর্ড সেটিংস খুলুন।",
+        setupTroubleshootSubtypeRefresh = "KothaKey চালু আছে, কিন্তু লেআউট রিফ্রেশ দরকার। কিবোর্ড সেটিংসে গিয়ে KothaKey একবার বন্ধ করে আবার চালু করুন।",
+        setupTroubleshootGeneral = "Pixel বা Android 14–16-এ Switch Keyboard-এ KothaKey না দেখালে কিবোর্ড সেটিংসে একবার বন্ধ→চালু করুন অথবা App Info → Allow restricted settings দেখুন।",
+        btnOpenAppInfo = "App Info খুলুন",
+        setupGuardSubtypeRefresh = "লেআউট রিফ্রেশ করতে কিবোর্ড সেটিংসে KothaKey একবার বন্ধ করে চালু করুন।",
     )
 
     fun forLang(code: String): AppCopy = if (code == "bn") bn else en

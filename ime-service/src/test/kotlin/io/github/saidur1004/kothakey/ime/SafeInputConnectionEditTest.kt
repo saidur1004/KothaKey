@@ -1,5 +1,6 @@
 package io.github.saidur1004.kothakey.ime
 
+import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
 import org.junit.Assert.assertEquals
@@ -19,6 +20,7 @@ class SafeInputConnectionEditTest {
         var textBefore: String = "Ki kori",
     ) : InputConnectionWrapper(null, true) {
         val performedActions = mutableListOf<Int>()
+        val dispatchedKeys = mutableListOf<KeyEvent>()
         var finishComposingCount = 0
 
         override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence =
@@ -31,6 +33,11 @@ class SafeInputConnectionEditTest {
 
         override fun performContextMenuAction(id: Int): Boolean {
             performedActions += id
+            return true
+        }
+
+        override fun sendKeyEvent(event: KeyEvent): Boolean {
+            dispatchedKeys += event
             return true
         }
     }
@@ -62,5 +69,24 @@ class SafeInputConnectionEditTest {
         assertFalse(safe.copy())
         assertFalse(safe.cut())
         assertFalse(safe.paste())
+        assertFalse(safe.navigateKey(KeyEvent.KEYCODE_DPAD_LEFT, extendSelection = true))
+    }
+
+    @Test
+    fun navigateKey_dispatchesDirectionalAndShiftSelectionEvents() {
+        val fakeIc = RecordingInputConnection("bangla")
+        val safe = SafeInputConnection { fakeIc }
+
+        assertTrue(safe.navigateKey(KeyEvent.KEYCODE_DPAD_LEFT, extendSelection = false))
+        assertTrue(safe.navigateKey(KeyEvent.KEYCODE_DPAD_RIGHT, extendSelection = true))
+        assertTrue(safe.navigateKey(KeyEvent.KEYCODE_MOVE_END, extendSelection = true))
+
+        assertEquals(6, fakeIc.dispatchedKeys.size)
+        assertEquals(KeyEvent.KEYCODE_DPAD_LEFT, fakeIc.dispatchedKeys[0].keyCode)
+        assertFalse(fakeIc.dispatchedKeys[0].isShiftPressed)
+        assertEquals(KeyEvent.KEYCODE_DPAD_RIGHT, fakeIc.dispatchedKeys[2].keyCode)
+        assertTrue(fakeIc.dispatchedKeys[2].isShiftPressed)
+        assertEquals(KeyEvent.KEYCODE_MOVE_END, fakeIc.dispatchedKeys[4].keyCode)
+        assertTrue(fakeIc.dispatchedKeys[4].isShiftPressed)
     }
 }

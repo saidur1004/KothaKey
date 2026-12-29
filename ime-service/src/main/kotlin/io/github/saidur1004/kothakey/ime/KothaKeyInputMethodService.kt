@@ -93,6 +93,7 @@ open class KothaKeyInputMethodService :
     private var expectingComposingSelectionCallback: Boolean = false
     private var backInvokedCallback: Any? = null
     private var backCallbackRegistered: Boolean = false
+    private var selectionModeActive: Boolean = false
 
     private val clearStatusHintRunnable = Runnable {
         keyboardView?.setTemporaryStatusHint(null)
@@ -259,6 +260,11 @@ open class KothaKeyInputMethodService :
             override fun onViewAttachedToWindow(v: View) {
                 ViewCompat.getRootWindowInsets(v)?.let { applyHostWindowInsets(host, it) }
                 ViewCompat.requestApplyInsets(v)
+                v.post {
+                    if (v.isAttachedToWindow) {
+                        ViewCompat.getRootWindowInsets(v)?.let { applyHostWindowInsets(host, it) }
+                    }
+                }
             }
 
             override fun onViewDetachedFromWindow(v: View) = Unit
@@ -275,14 +281,47 @@ open class KothaKeyInputMethodService :
         )
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val density = resources.displayMetrics.density
-        val extraBottomPx = ((if (isLandscape) 8f else 10f) * density).toInt()
-        val minLandscapeImeBarPx = if (isLandscape && (visible.bottom > 0 || ignoringVisNav.bottom > 0)) {
-            (38f * density).toInt()
-        } else {
-            0
+
+        // Measure how much vertical space (if any) the OS already reserved below our IME window
+        // so Samsung One UI / Android 13–14 devices NEVER get a doubled blank chin above the `v` bar.
+        var reservedBelowPx = 0
+        var windowMeasuredAtBottom = false
+        if (host.height > 0 && host.isAttachedToWindow) {
+            val screenHeight = computeScreenHeightPx()
+            if (screenHeight > 0) {
+                val loc = IntArray(2)
+                host.getLocationOnScreen(loc)
+                val hostBottom = loc[1] + host.height
+                reservedBelowPx = (screenHeight - hostBottom).coerceAtLeast(0)
+                // Edge-to-edge overlap is true if host reaches within 2px of screen bottom
+                windowMeasuredAtBottom = reservedBelowPx <= (2f * density).toInt()
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            // Before first layout on API 35+, IME windows default to edge-to-edge
+            windowMeasuredAtBottom = true
         }
-        val bottomInset = maxOf(visible.bottom, ignoringVisNav.bottom, minLandscapeImeBarPx)
-        host.setInsetsPadding(visible.left, visible.right, bottomInset + extraBottomPx)
+
+        val bottomPadding = ImeInsetsCalculator.computeBottomPaddingPx(
+            sdkInt = Build.VERSION.SDK_INT,
+            isLandscape = isLandscape,
+            density = density,
+            visibleNavBottomPx = visible.bottom,
+            ignoringVisNavBottomPx = ignoringVisNav.bottom,
+            reservedBelowWindowPx = reservedBelowPx,
+            isWindowMeasuredAtScreenBottom = windowMeasuredAtBottom,
+        )
+        host.setInsetsPadding(visible.left, visible.right, bottomPadding)
+    }
+
+    private fun computeScreenHeightPx(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                getSystemService(android.view.WindowManager::class.java)?.currentWindowMetrics?.bounds?.height() ?: 0
+            }.getOrDefault(0)
+        } else {
+            @Suppress("DEPRECATION")
+            resources.displayMetrics.heightPixels
+        }
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
@@ -304,6 +343,8 @@ open class KothaKeyInputMethodService :
         currentPolicy = EditorSecurityGuard.evaluate(info)
         safeInputConnection.resetTracking()
         panelStateMachine.resetToKeyboard()
+        selectionModeActive = false
+        hostView?.setSelectionModeActive(false)
         hostView?.setSensitiveField(currentPolicy.isIncognitoField)
         showPanelWithBackSync(ImePanel.KEYBOARD)
         resetWordState()
@@ -731,22 +772,39 @@ open class KothaKeyInputMethodService :
 
     override fun onPanelEditAction(action: QuickEditAction) {
         finishComposingIfActive(recordLearning = false)
+        var closePanelAfterAction = false
         when (action) {
             QuickEditAction.SELECT_ALL -> {
                 val ok = safeInputConnection.selectAll()
                 showTemporaryStatusHint(if (ok) "Selected all text" else "Select All unavailable here")
+                // Keep Tools / Help open so user can immediately tap Copy or Cut in 1 tap!
+            }
+            QuickEditAction.TOGGLE_SELECT -> {
+                selectionModeActive = !selectionModeActive
+                hostView?.setSelectionModeActive(selectionModeActive)
+                showTemporaryStatusHint(
+                    if (selectionModeActive) "Selection ON — tap arrows to highlight text" else "Selection OFF"
+                )
             }
             QuickEditAction.CUT -> {
                 val ok = safeInputConnection.cut()
+                selectionModeActive = false
+                hostView?.setSelectionModeActive(false)
                 showTemporaryStatusHint(if (ok) "Cut selection" else "Select text first to Cut")
+                closePanelAfterAction = ok
             }
             QuickEditAction.COPY -> {
                 val ok = safeInputConnection.copy()
+                selectionModeActive = false
+                hostView?.setSelectionModeActive(false)
                 showTemporaryStatusHint(if (ok) "Copied to clipboard" else "Select text first to Copy")
             }
             QuickEditAction.PASTE -> {
                 val ok = safeInputConnection.paste()
+                selectionModeActive = false
+                hostView?.setSelectionModeActive(false)
                 if (!ok) showTemporaryStatusHint("Nothing to paste")
+                closePanelAfterAction = ok
             }
             QuickEditAction.UNDO -> {
                 val nowMs = SystemClock.uptimeMillis()
@@ -759,10 +817,19 @@ open class KothaKeyInputMethodService :
                 } else {
                     showTemporaryStatusHint("Nothing recent to Undo")
                 }
+                closePanelAfterAction = true
             }
+            QuickEditAction.MOVE_LEFT -> safeInputConnection.navigateKey(KeyEvent.KEYCODE_DPAD_LEFT, selectionModeActive)
+            QuickEditAction.MOVE_RIGHT -> safeInputConnection.navigateKey(KeyEvent.KEYCODE_DPAD_RIGHT, selectionModeActive)
+            QuickEditAction.MOVE_UP -> safeInputConnection.navigateKey(KeyEvent.KEYCODE_DPAD_UP, selectionModeActive)
+            QuickEditAction.MOVE_DOWN -> safeInputConnection.navigateKey(KeyEvent.KEYCODE_DPAD_DOWN, selectionModeActive)
+            QuickEditAction.MOVE_START -> safeInputConnection.navigateKey(KeyEvent.KEYCODE_MOVE_HOME, selectionModeActive)
+            QuickEditAction.MOVE_END -> safeInputConnection.navigateKey(KeyEvent.KEYCODE_MOVE_END, selectionModeActive)
         }
-        panelStateMachine.resetToKeyboard()
-        showPanelWithBackSync(ImePanel.KEYBOARD)
+        if (closePanelAfterAction) {
+            panelStateMachine.resetToKeyboard()
+            showPanelWithBackSync(ImePanel.KEYBOARD)
+        }
     }
 
     override fun onPanelOpenClipboard() {
@@ -794,6 +861,11 @@ open class KothaKeyInputMethodService :
     override fun onPanelOpenHelp() {
         panelStateMachine.openPanel(ImePanel.HELP, currentPolicy.isIncognitoField)
         showPanelWithBackSync(ImePanel.HELP)
+    }
+
+    override fun onPanelOpenTools() {
+        panelStateMachine.openPanel(ImePanel.TOOLS, currentPolicy.isIncognitoField)
+        showPanelWithBackSync(ImePanel.TOOLS)
     }
 
     override fun onPanelOpenSettings() {
@@ -881,7 +953,7 @@ open class KothaKeyInputMethodService :
                 }
             }
 
-            val committed = finishComposingIfActive(recordLearning = true)
+            val committed = finishComposingIfActive(recordLearning = true, trailingSpaceAfterCommit = true)
             safeInputConnection.commitText(" ", 1)
             lastSpaceTapEpochMs = nowMs
             canDoubleSpaceConvert = committed.isNotEmpty()
@@ -1174,13 +1246,42 @@ open class KothaKeyInputMethodService :
         keyboardView?.setSuggestions(items)
     }
 
-    private fun finishComposingIfActive(recordLearning: Boolean): String {
+    private fun finishComposingIfActive(
+        recordLearning: Boolean,
+        trailingSpaceAfterCommit: Boolean = false,
+    ): String {
         if (rawWordBuffer.isEmpty()) return ""
-        val committed = lastDisplayedComposing
         val raw = rawWordBuffer.toString()
+        val rawDisplayed = lastDisplayedComposing
         rawWordBuffer.setLength(0)
         lastDisplayedComposing = ""
-        safeInputConnection.finishComposingText()
+
+        val autoResolved = if (recordLearning &&
+            !currentPolicy.isPasswordField &&
+            !currentPolicy.disableComposing &&
+            !raw.startsWith("=") &&
+            !SmartTokenGuard.shouldForceRawEnglish(raw)
+        ) {
+            suggestionEngine.resolveAutoCommit(raw, activeInputMode)
+        } else {
+            null
+        }
+
+        val committed = if (autoResolved != null && autoResolved != rawDisplayed) {
+            expectingComposingSelectionCallback = true
+            safeInputConnection.commitText(autoResolved, 1)
+            val spaceLen = if (trailingSpaceAfterCommit) 1 else 0
+            undoTracker.recordUndo(
+                insertedLength = autoResolved.length + spaceLen,
+                restoreText = rawDisplayed,
+                nowMs = SystemClock.uptimeMillis(),
+                selfEditCallbacks = if (trailingSpaceAfterCommit) 2 else 1,
+            )
+            autoResolved
+        } else {
+            safeInputConnection.finishComposingText()
+            rawDisplayed
+        }
         keyboardView?.setComposingPreview(null, null)
 
         val isRawEnglish = raw.startsWith("=") ||
